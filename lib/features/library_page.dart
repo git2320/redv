@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -26,6 +27,12 @@ class _LibraryPageState extends State<LibraryPage> {
   String _query = '';
   String _filter = 'all';
   int? _collectionId;
+  String _subreddit = '';
+  DateTime? _from;
+  DateTime? _to;
+  String _sizeBucket = 'any';
+  String _durationBucket = 'any';
+  String _resolution = 'any';
   bool _searching = false;
   bool _selecting = false;
   final Set<int> _selected = {};
@@ -35,6 +42,13 @@ class _LibraryPageState extends State<LibraryPage> {
     _searchController.dispose();
     super.dispose();
   }
+
+  bool get _hasAdvanced =>
+      _subreddit.isNotEmpty ||
+      _from != null ||
+      _sizeBucket != 'any' ||
+      _durationBucket != 'any' ||
+      _resolution != 'any';
 
   List<MediaItem> _visible(List<MediaItem> source) {
     var items = source.where((e) => !e.vaulted && !e.isTrashed);
@@ -50,6 +64,41 @@ class _LibraryPageState extends State<LibraryPage> {
     if (_filter == 'gif') items = items.where((e) => e.kind == MediaKind.gif);
     if (_filter == 'audio') items = items.where((e) => e.kind == MediaKind.audio);
     if (_collectionId != null) items = items.where((e) => e.collectionId == _collectionId);
+    if (_subreddit.isNotEmpty) {
+      final sub = _subreddit.toLowerCase();
+      items = items.where((e) => e.subreddit?.toLowerCase().contains(sub) ?? false);
+    }
+    if (_from != null || _to != null) {
+      items = items.where((e) {
+        final date = DateTime.fromMillisecondsSinceEpoch(e.createdAt);
+        if (_from != null && date.isBefore(_from!)) return false;
+        if (_to != null && date.isAfter(_to!.add(const Duration(days: 1)))) return false;
+        return true;
+      });
+    }
+    if (_sizeBucket == 'small') {
+      items = items.where((e) => e.sizeBytes < 10 * 1024 * 1024);
+    } else if (_sizeBucket == 'medium') {
+      items = items.where((e) =>
+          e.sizeBytes >= 10 * 1024 * 1024 && e.sizeBytes < 100 * 1024 * 1024);
+    } else if (_sizeBucket == 'large') {
+      items = items.where((e) => e.sizeBytes >= 100 * 1024 * 1024);
+    }
+    if (_durationBucket == 'short') {
+      items = items.where((e) => e.durationMs > 0 && e.durationMs < 30000);
+    } else if (_durationBucket == 'medium') {
+      items = items.where((e) =>
+          e.durationMs >= 30000 && e.durationMs < 300000);
+    } else if (_durationBucket == 'long') {
+      items = items.where((e) => e.durationMs >= 300000);
+    }
+    if (_resolution == 'hd') {
+      items = items.where((e) => e.height >= 720);
+    } else if (_resolution == 'fullhd') {
+      items = items.where((e) => e.height >= 1080);
+    } else if (_resolution == 'uhd') {
+      items = items.where((e) => e.height >= 2160);
+    }
 
     final list = items.toList();
     final sort = context.read<Settings>().sort;
@@ -229,6 +278,11 @@ class _LibraryPageState extends State<LibraryPage> {
                 IconButton(onPressed: _deleteSelected, tooltip: l.t('delete'), icon: const Icon(Icons.delete_outline_rounded)),
               ]
             : [
+                IconButton(
+                  onPressed: _showAdvancedFilters,
+                  tooltip: 'Filters',
+                  icon: const Icon(Icons.filter_list_rounded),
+                ),
                 IconButton(onPressed: () => setState(() => _searching = !_searching), icon: const Icon(Icons.search_rounded)),
                 PopupMenuButton<String>(
                   onSelected: (value) async {
@@ -367,6 +421,152 @@ class _LibraryPageState extends State<LibraryPage> {
     );
   }
 
+  Future<void> _showAdvancedFilters() async {
+    final controller = TextEditingController(text: _subreddit);
+    String size = _sizeBucket;
+    String duration = _durationBucket;
+    String resolution = _resolution;
+    DateTime? from = _from;
+    DateTime? to = _to;
+
+    Widget dropdown(
+      String label,
+      String value,
+      Map<String, String> options,
+      ValueChanged<String?> onChanged,
+    ) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: DropdownButtonFormField<String>(
+          initialValue: value,
+          decoration: InputDecoration(labelText: label),
+          items: [
+            for (final entry in options.entries)
+              DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+          ],
+          onChanged: onChanged,
+        ),
+      );
+    }
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setSheet) => SafeArea(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              8,
+              20,
+              MediaQuery.of(context).viewInsets.bottom + 20,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Advanced filters',
+                  style: Theme.of(context).textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: controller,
+                  decoration: const InputDecoration(
+                    labelText: 'Subreddit',
+                    hintText: 'e.g. aww',
+                    prefixIcon: Icon(Icons.tag_rounded),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.date_range_rounded),
+                  title: const Text('Date range'),
+                  subtitle: Text(from == null
+                      ? 'Any time'
+                      : '${DateFormat.yMMMd().format(from!)} – '
+                          '${DateFormat.yMMMd().format(to ?? from!)}'),
+                  onTap: () async {
+                    final range = await showDateRangePicker(
+                      context: context,
+                      firstDate: DateTime(2020),
+                      lastDate: DateTime.now(),
+                    );
+                    if (range != null) {
+                      setSheet(() {
+                        from = range.start;
+                        to = range.end;
+                      });
+                    }
+                  },
+                ),
+                const Divider(height: 20),
+                dropdown('Size', size, const {
+                  'any': 'Any size',
+                  'small': 'Under 10 MB',
+                  'medium': '10 – 100 MB',
+                  'large': 'Over 100 MB',
+                }, (value) => setSheet(() => size = value ?? 'any')),
+                dropdown('Duration', duration, const {
+                  'any': 'Any length',
+                  'short': 'Under 30 seconds',
+                  'medium': '30 seconds – 5 minutes',
+                  'long': 'Over 5 minutes',
+                }, (value) => setSheet(() => duration = value ?? 'any')),
+                dropdown('Resolution', resolution, const {
+                  'any': 'Any resolution',
+                  'hd': 'HD (720p+)',
+                  'fullhd': 'Full HD (1080p+)',
+                  'uhd': '4K (2160p+)',
+                }, (value) => setSheet(() => resolution = value ?? 'any')),
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(
+                      onPressed: () {
+                        controller.clear();
+                        setState(() {
+                          _subreddit = '';
+                          _from = null;
+                          _to = null;
+                          _sizeBucket = 'any';
+                          _durationBucket = 'any';
+                          _resolution = 'any';
+                        });
+                        Navigator.pop(context);
+                      },
+                      child: const Text('Reset'),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      onPressed: () {
+                        setState(() {
+                          _subreddit = controller.text.trim();
+                          _from = from;
+                          _to = to;
+                          _sizeBucket = size;
+                          _durationBucket = duration;
+                          _resolution = resolution;
+                        });
+                        Navigator.pop(context);
+                      },
+                      child: const Text('Apply'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    controller.dispose();
+  }
+
   Widget _filterRow(MediaStore store) {
     final l = L10n.of(context);
     return SizedBox(
@@ -393,6 +593,15 @@ class _LibraryPageState extends State<LibraryPage> {
                 }),
               ),
             ),
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: ChoiceChip(
+              avatar: const Icon(Icons.tune_rounded, size: 16),
+              label: Text(_hasAdvanced ? 'More · on' : 'More'),
+              selected: _hasAdvanced,
+              onSelected: (_) => _showAdvancedFilters(),
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.only(right: 8),
             child: ChoiceChip(
