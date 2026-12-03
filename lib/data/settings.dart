@@ -22,6 +22,7 @@ class Settings extends ChangeNotifier {
   bool _autoVaultNewMedia = false;
   bool _useSurfaceView = true;
   bool _backgroundAudio = true;
+  bool _backgroundSavedSync = false;
   bool _onboarded = false;
   String _sort = 'newest';
   bool _breakInCapture = false;
@@ -36,6 +37,7 @@ class Settings extends ChangeNotifier {
   bool get autoVaultNewMedia => _autoVaultNewMedia;
   bool get useSurfaceView => _useSurfaceView;
   bool get backgroundAudio => _backgroundAudio;
+  bool get backgroundSavedSync => _backgroundSavedSync;
   bool get onboarded => _onboarded;
   String get sort => _sort;
   bool get breakInCapture => _breakInCapture;
@@ -57,6 +59,7 @@ class Settings extends ChangeNotifier {
     _autoVaultNewMedia = p.getBool('autoVaultNewMedia') ?? false;
     _useSurfaceView = p.getBool('useSurfaceView') ?? true;
     _backgroundAudio = p.getBool('backgroundAudio') ?? true;
+    _backgroundSavedSync = p.getBool('backgroundSavedSync') ?? false;
     _onboarded = p.getBool('onboarded') ?? false;
     _sort = p.getString('sort') ?? 'newest';
     _breakInCapture = p.getBool('breakInCapture') ?? false;
@@ -143,6 +146,12 @@ class Settings extends ChangeNotifier {
     await _prefs?.setBool('backgroundAudio', value);
   }
 
+  Future<void> setBackgroundSavedSync(bool value) async {
+    _backgroundSavedSync = value;
+    notifyListeners();
+    await _prefs?.setBool('backgroundSavedSync', value);
+  }
+
   Future<void> setOnboarded(bool value) async {
     _onboarded = value;
     notifyListeners();
@@ -172,6 +181,7 @@ class Settings extends ChangeNotifier {
         'autoVaultNewMedia': _autoVaultNewMedia,
         'useSurfaceView': _useSurfaceView,
         'backgroundAudio': _backgroundAudio,
+        'backgroundSavedSync': _backgroundSavedSync,
         'sort': _sort,
         'breakInCapture': _breakInCapture,
         'exportedAt': DateTime.now().toIso8601String(),

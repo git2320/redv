@@ -1,7 +1,7 @@
 name: redv
 description: redv — your Reddit media library.
 publish_to: "none"
-version: 1.4.4+12
+version: 1.5.0+13
 
 environment:
   sdk: ">=3.9.0 <4.0.0"
@@ -33,6 +33,7 @@ dependencies:
   url_launcher: ^6.3.0
   intl: any
   webview_flutter: ^4.14.1
+  workmanager: ^0.10.10
 
 dev_dependencies:
   flutter_test:

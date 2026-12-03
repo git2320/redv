@@ -15,6 +15,7 @@ import '../core/utils.dart';
 import '../data/media_store.dart';
 import '../data/settings.dart';
 import '../reddit/reddit_account.dart';
+import '../services/background_sync.dart';
 import '../services/backup_service.dart';
 import '../services/vault_service.dart';
 import '../ui/common.dart';
@@ -130,6 +131,19 @@ class SettingsPage extends StatelessWidget {
             ),
             value: settings.autoDownloadSaved,
             onChanged: settings.setAutoDownloadSaved,
+          ),
+          SwitchListTile(
+            secondary: const Icon(Icons.sync_rounded),
+            title: const Text('Background saved sync'),
+            subtitle: const Text(
+              'Also sync new saved posts every 6 hours while redv is closed',
+              style: TextStyle(fontSize: 12),
+            ),
+            value: settings.backgroundSavedSync,
+            onChanged: (value) async {
+              await settings.setBackgroundSavedSync(value);
+              await configureBackgroundSavedSync(value);
+            },
           ),
           SectionHeader(l.t('settings_backup')),
           SwitchListTile(

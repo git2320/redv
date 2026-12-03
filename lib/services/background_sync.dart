@@ -1,0 +1,86 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+import 'package:workmanager/workmanager.dart';
+
+import '../core/app_logger.dart';
+import '../data/db.dart';
+import '../data/media_store.dart';
+import '../data/queue_store.dart';
+import '../data/settings.dart';
+import '../reddit/reddit_account.dart';
+import '../reddit/reddit_client.dart';
+import 'download_service.dart';
+import 'vault_service.dart';
+
+/// Unique WorkManager task name.
+const String backgroundSavedSyncTask = 'redvSavedSync';
+const String _backgroundSavedSyncName = 'redv_saved_sync';
+
+@pragma('vm:entry-point')
+void callbackDispatcher() {
+  Workmanager().executeTask((task, inputData) async {
+    if (task != backgroundSavedSyncTask) return true;
+    try {
+      await runSavedSync();
+      return true;
+    } catch (e) {
+      AppLogger.log('bg_sync', e.toString());
+      return false;
+    }
+  });
+}
+
+/// Runs one saved-posts sync in a background isolate.
+Future<void> runSavedSync() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  final settings = Settings();
+  await settings.load();
+  if (!settings.backgroundSavedSync) return;
+
+  final db = AppDb.instance;
+  final media = MediaStore(db);
+  await media.load();
+  final queue = QueueStore(db);
+  await queue.load();
+
+  final account = RedditAccount();
+  await account.load();
+  if (!account.connected) return;
+
+  final reddit = RedditClient(account: account);
+  final vault = VaultService();
+  await vault.init();
+  final downloads = DownloadService(
+    queue: queue,
+    library: media,
+    settings: settings,
+    reddit: reddit,
+    vault: vault,
+  );
+
+  await account.syncSaved(
+    enqueue: (url, title) async {
+      await downloads.enqueue(url, title: title);
+    },
+    isKnown: downloads.isKnown,
+    maxPages: 2,
+    stopWhenNoNew: true,
+  );
+  await downloads.pump();
+}
+
+/// Registers or cancels the periodic background task.
+Future<void> configureBackgroundSavedSync(bool enabled) async {
+  if (enabled) {
+    await Workmanager().registerPeriodicTask(
+      _backgroundSavedSyncName,
+      backgroundSavedSyncTask,
+      frequency: const Duration(hours: 6),
+      constraints: Constraints(networkType: NetworkType.connected),
+    );
+  } else {
+    await Workmanager().cancelByUniqueName(_backgroundSavedSyncName);
+  }
+}

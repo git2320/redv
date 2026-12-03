@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:workmanager/workmanager.dart';
 
 import 'app.dart';
 import 'core/app_logger.dart';
@@ -13,6 +14,7 @@ import 'data/settings.dart';
 import 'reddit/reddit_account.dart';
 import 'reddit/reddit_client.dart';
 import 'reddit/saved_auto_sync.dart';
+import 'services/background_sync.dart';
 import 'services/backup_service.dart';
 import 'services/download_service.dart';
 import 'services/thumbnail_service.dart';
@@ -22,6 +24,7 @@ import 'services/vault_service.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await AppLogger.init();
+  await Workmanager().initialize(callbackDispatcher);
 
   final settings = Settings();
   await settings.load();
@@ -93,4 +96,6 @@ Future<void> main() async {
 
   // Resume anything left queued from a previous session.
   await downloads.pump();
+
+  unawaited(configureBackgroundSavedSync(settings.backgroundSavedSync));
 }
