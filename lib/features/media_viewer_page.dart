@@ -155,10 +155,16 @@ class _MediaViewerTileState extends State<MediaViewerTile> {
         path = file.path;
       }
       if (widget.item.kind == MediaKind.video) {
-        final useSurface = context.read<Settings>().useSurfaceView;
+        final settings = context.read<Settings>();
         final controller = VideoPlayerController.file(
           File(path),
-          viewType: useSurface ? VideoViewType.platformView : VideoViewType.textureView,
+          videoPlayerOptions: VideoPlayerOptions(
+            allowBackgroundPlayback: settings.backgroundAudio,
+            mixWithOthers: settings.backgroundAudio,
+          ),
+          viewType: settings.useSurfaceView
+              ? VideoViewType.platformView
+              : VideoViewType.textureView,
         );
         await controller.initialize();
         await controller.setLooping(true);
@@ -250,6 +256,14 @@ class _MediaViewerTileState extends State<MediaViewerTile> {
     await controller.setLooping(_looping);
     _showControls(autoHide: false);
     setState(() {});
+  }
+
+  Future<void> _enterPip() async {
+    try {
+      await const MethodChannel('com.redv/pip').invokeMethod('enter');
+    } catch (_) {
+      // PiP is not available on this device/version.
+    }
   }
 
   Future<void> _pickSpeed() async {
@@ -529,6 +543,11 @@ class _MediaViewerTileState extends State<MediaViewerTile> {
                     Icons.open_in_new_rounded,
                     'Open with',
                     () => unawaited(OpenFilex.open(_path!)),
+                  ),
+                  _controlButton(
+                    Icons.picture_in_picture_alt_rounded,
+                    'Picture in picture',
+                    _enterPip,
                   ),
                   ],
                 ),

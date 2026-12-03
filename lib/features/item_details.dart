@@ -48,10 +48,16 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
       // GIFs are animated images, not videos. Feeding them to the video player
       // is what produced the blank/green frame and stopped them animating.
       if (_item.kind == MediaKind.video) {
-        final useSurface = context.read<Settings>().useSurfaceView;
+        final settings = context.read<Settings>();
         final controller = VideoPlayerController.file(
           File(path),
-          viewType: useSurface ? VideoViewType.platformView : VideoViewType.textureView,
+          videoPlayerOptions: VideoPlayerOptions(
+            allowBackgroundPlayback: settings.backgroundAudio,
+            mixWithOthers: settings.backgroundAudio,
+          ),
+          viewType: settings.useSurfaceView
+              ? VideoViewType.platformView
+              : VideoViewType.textureView,
         );
         await controller.initialize();
         await controller.setLooping(true);

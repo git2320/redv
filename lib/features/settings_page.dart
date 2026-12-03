@@ -86,6 +86,16 @@ class SettingsPage extends StatelessWidget {
             value: settings.useSurfaceView,
             onChanged: settings.setUseSurfaceView,
           ),
+          SwitchListTile(
+            secondary: const Icon(Icons.headphones_rounded),
+            title: const Text('Background audio'),
+            subtitle: const Text(
+              'Keep playing audio when the screen is off',
+              style: TextStyle(fontSize: 12),
+            ),
+            value: settings.backgroundAudio,
+            onChanged: settings.setBackgroundAudio,
+          ),
           SectionHeader(l.t('settings_library')),
           SectionTile(
             icon: Icons.storage_rounded,
