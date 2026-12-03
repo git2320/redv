@@ -21,17 +21,33 @@ class SavedSyncReport {
   final int skipped;
 }
 
+/// One connected Reddit account.
+class RedditAccountInfo {
+  const RedditAccountInfo({
+    required this.id,
+    this.username,
+    required this.active,
+  });
+
+  final String id;
+  final String? username;
+  final bool active;
+}
+
 /// A Reddit session captured from the in-app login WebView.
 ///
 /// Android does not let apps read Chrome's cookie jar, so "connect Reddit"
-/// opens Reddit's own login page in a WebView. The session cookie stays on this
-/// device (encrypted at rest) and is used to read your saved posts.
+/// opens Reddit's own login page in a WebView. Sessions stay on this device
+/// (encrypted at rest) and are used to read your saved posts. Multiple accounts
+/// can be connected and switched between.
 class RedditAccount extends ChangeNotifier {
   RedditAccount();
 
-  static const _cookieKey = 'reddit_cookie_v1';
-  static const _userKey = 'reddit_user_v1';
-  static const _seenKey = 'reddit_saved_seen_v1';
+  static const _legacyCookieKey = 'reddit_cookie_v1';
+  static const _legacyUserKey = 'reddit_user_v1';
+  static const _legacySeenKey = 'reddit_saved_seen_v1';
+  static const _accountsKey = 'reddit_accounts_v1';
+  static const _activeKey = 'reddit_active_account_v1';
   static const _userAgent =
       'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 '
       '(KHTML, like Gecko) Chrome/122.0.0.0 Mobile Safari/537.36';
@@ -47,48 +63,140 @@ class RedditAccount extends ChangeNotifier {
     },
   ));
 
-  String? _cookie;
-  String? _username;
+  final Map<String, String> _cookies = {};
+  final Map<String, String> _usernames = {};
+  String? _activeId;
   bool _syncing = false;
 
-  bool get connected => (_cookie ?? '').contains('reddit_session=');
-  String? get username => _username;
-  String? get cookie => _cookie;
+  bool get connected => ((_cookies[_activeId] ?? '').contains('reddit_session='));
+  String? get username => _usernames[_activeId];
+  String? get cookie => _cookies[_activeId];
   bool get syncing => _syncing;
+  String? get activeAccountId => _activeId;
+
+  List<RedditAccountInfo> get accounts => [
+        for (final id in _cookies.keys)
+          RedditAccountInfo(
+            id: id,
+            username: _usernames[id],
+            active: id == _activeId,
+          ),
+      ];
 
   Future<void> load() async {
-    _cookie = await _secure.read(key: _cookieKey);
-    _username = await _secure.read(key: _userKey);
+    _cookies.clear();
+    _usernames.clear();
+
+    final idsRaw = await _secure.read(key: _accountsKey);
+    if (idsRaw != null && idsRaw.isNotEmpty) {
+      try {
+        final ids = jsonDecode(idsRaw);
+        if (ids is List) {
+          for (final rawId in ids) {
+            final id = rawId.toString();
+            final cookie = await _secure.read(key: _cookieKeyFor(id));
+            if (cookie == null || cookie.isEmpty) continue;
+            _cookies[id] = cookie;
+            final name = await _secure.read(key: _userKeyFor(id));
+            if (name != null && name.isNotEmpty) _usernames[id] = name;
+          }
+        }
+      } catch (_) {}
+    }
+
+    // Migrate a previous single-account install.
+    if (_cookies.isEmpty) {
+      final legacy = await _secure.read(key: _legacyCookieKey);
+      if (legacy != null && legacy.isNotEmpty) {
+        const id = 'default';
+        _cookies[id] = legacy;
+        final name = await _secure.read(key: _legacyUserKey);
+        if (name != null && name.isNotEmpty) _usernames[id] = name;
+        await _persist();
+        await _secure.delete(key: _legacyCookieKey);
+        await _secure.delete(key: _legacyUserKey);
+      }
+    }
+
+    _activeId = await _secure.read(key: _activeKey);
+    if (_activeId == null || !_cookies.containsKey(_activeId)) {
+      _activeId = _cookies.isEmpty ? null : _cookies.keys.first;
+    }
     notifyListeners();
   }
 
-  /// Stores the cookie jar read from the login WebView.
+  /// Stores the cookie jar read from the login WebView as a new account.
   Future<void> connect(String cookieJar) async {
-    _cookie = cookieJar;
-    await _secure.write(key: _cookieKey, value: cookieJar);
+    final id = 'acc_${DateTime.now().millisecondsSinceEpoch}';
+    _cookies[id] = cookieJar;
+    _usernames.remove(id);
+    _activeId = id;
+    await _persist();
     notifyListeners();
     // The username is cosmetic; do not block the login screen on it.
-    unawaited(_refreshUsername());
+    unawaited(_refreshUsername(id));
   }
 
-  Future<void> _refreshUsername() async {
+  Future<void> _refreshUsername(String id) async {
     final name = await _fetchUsername();
     if (name == null || name.isEmpty) return;
-    _username = name;
-    await _secure.write(key: _userKey, value: name);
+    _usernames[id] = name;
+    await _persist();
     notifyListeners();
   }
 
-  Future<void> disconnect() async {
-    _cookie = null;
-    _username = null;
-    await _secure.delete(key: _cookieKey);
-    await _secure.delete(key: _userKey);
+  Future<void> switchAccount(String id) async {
+    if (!_cookies.containsKey(id)) return;
+    _activeId = id;
+    await _persist();
     notifyListeners();
   }
+
+  Future<void> removeAccount(String id) async {
+    if (!_cookies.containsKey(id)) return;
+    _cookies.remove(id);
+    _usernames.remove(id);
+    await _secure.delete(key: _cookieKeyFor(id));
+    await _secure.delete(key: _userKeyFor(id));
+    await _secure.delete(key: _seenKeyFor(id));
+    if (_activeId == id) {
+      _activeId = _cookies.isEmpty ? null : _cookies.keys.first;
+    }
+    await _persist();
+    notifyListeners();
+  }
+
+  /// Removes the active account.
+  Future<void> disconnect() async {
+    final id = _activeId;
+    if (id != null) await removeAccount(id);
+  }
+
+  Future<void> _persist() async {
+    await _secure.write(key: _accountsKey, value: jsonEncode(_cookies.keys.toList()));
+    final id = _activeId;
+    if (id == null) {
+      await _secure.delete(key: _activeKey);
+    } else {
+      await _secure.write(key: _activeKey, value: id);
+    }
+    for (final id in _cookies.keys) {
+      await _secure.write(key: _cookieKeyFor(id), value: _cookies[id]!);
+      final name = _usernames[id];
+      if (name == null) {
+        await _secure.delete(key: _userKeyFor(id));
+      } else {
+        await _secure.write(key: _userKeyFor(id), value: name);
+      }
+    }
+  }
+
+  String _cookieKeyFor(String id) => 'reddit_cookie_$id';
+  String _userKeyFor(String id) => 'reddit_user_$id';
+  String _seenKeyFor(String id) => 'reddit_saved_seen_$id';
 
   Options _authOptions() => Options(headers: {
-        'Cookie': _cookie ?? '',
+        'Cookie': cookie ?? '',
         'Accept': 'application/json',
         'X-Requested-With': 'XMLHttpRequest',
         'Referer': 'https://www.reddit.com/saved/',
@@ -126,8 +234,9 @@ class RedditAccount extends ChangeNotifier {
     if (_syncing) throw StateError('A saved-posts sync is already running.');
     _syncing = true;
     notifyListeners();
+    final seenKeyId = _activeId ?? 'default';
     try {
-      final seen = await _loadSeen();
+      final seen = await _loadSeen(seenKeyId);
       var scanned = 0;
       var queued = 0;
       var skipped = 0;
@@ -179,7 +288,7 @@ class RedditAccount extends ChangeNotifier {
         await Future<void>.delayed(const Duration(milliseconds: 700));
       }
 
-      await _saveSeen(seen);
+      await _saveSeen(seenKeyId, seen);
       return SavedSyncReport(scanned: scanned, queued: queued, skipped: skipped);
     } finally {
       _syncing = false;
@@ -189,12 +298,13 @@ class RedditAccount extends ChangeNotifier {
 
   Future<Map<String, dynamic>> _fetchSavedPage(String? after) async {
     final failures = <String>[];
+    final name = username;
     final urls = <String>[
       'https://www.reddit.com/saved.json',
       'https://old.reddit.com/saved.json',
-      if (_username != null && _username!.isNotEmpty) ...[
-        'https://www.reddit.com/user/$_username/saved.json',
-        'https://old.reddit.com/user/$_username/saved.json',
+      if (name != null && name.isNotEmpty) ...[
+        'https://www.reddit.com/user/$name/saved.json',
+        'https://old.reddit.com/user/$name/saved.json',
       ],
     ];
     for (final url in urls) {
@@ -231,10 +341,17 @@ class RedditAccount extends ChangeNotifier {
     );
   }
 
-  Future<Set<String>> _loadSeen() async {
+  Future<Set<String>> _loadSeen(String keyId) async {
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_seenKey);
-    if (raw == null || raw.isEmpty) return <String>{};
+    final raw = prefs.getString(_seenKeyFor(keyId));
+    if (raw != null && raw.isNotEmpty) return _decodeSeen(raw);
+    // Migrate seen list saved by a previous single-account build.
+    final legacy = prefs.getString(_legacySeenKey);
+    if (legacy != null && legacy.isNotEmpty) return _decodeSeen(legacy);
+    return <String>{};
+  }
+
+  Set<String> _decodeSeen(String raw) {
     try {
       final decoded = jsonDecode(raw);
       if (decoded is List) return decoded.map((e) => e.toString()).toSet();
@@ -242,10 +359,10 @@ class RedditAccount extends ChangeNotifier {
     return <String>{};
   }
 
-  Future<void> _saveSeen(Set<String> seen) async {
+  Future<void> _saveSeen(String keyId, Set<String> seen) async {
     final prefs = await SharedPreferences.getInstance();
     final list = seen.toList();
     final trimmed = list.length > 5000 ? list.sublist(list.length - 5000) : list;
-    await prefs.setString(_seenKey, jsonEncode(trimmed));
+    await prefs.setString(_seenKeyFor(keyId), jsonEncode(trimmed));
   }
 }

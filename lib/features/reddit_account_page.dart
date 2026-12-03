@@ -240,10 +240,44 @@ class _RedditAccountPageState extends State<RedditAccountPage> {
                 ),
               ),
             const Divider(height: 32),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 8, 20, 8),
+              child: Text('Connected accounts',
+                  style: TextStyle(fontWeight: FontWeight.w700)),
+            ),
+            for (final info in account.accounts)
+              ListTile(
+                leading: CircleAvatar(
+                  radius: 16,
+                  child: Icon(info.active ? Icons.check_rounded : Icons.person_outline_rounded, size: 16),
+                ),
+                title: Text(info.username == null || info.username!.isEmpty
+                    ? info.id
+                    : 'u/${info.username}'),
+                subtitle: Text(info.active ? 'Active account' : 'Tap to switch'),
+                selected: info.active,
+                onTap: info.active ? null : () => account.switchAccount(info.id),
+                trailing: IconButton(
+                  icon: const Icon(Icons.close_rounded),
+                  tooltip: 'Remove account',
+                  onPressed: () => account.removeAccount(info.id),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+              child: OutlinedButton.icon(
+                onPressed: () async {
+                  await pushPage(context, const RedditLoginPage());
+                },
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('Add another account'),
+              ),
+            ),
+            const Divider(height: 32),
             ListTile(
               leading: const Icon(Icons.logout_rounded),
               title: const Text('Disconnect Reddit'),
-              subtitle: const Text('Removes the saved session from this device'),
+              subtitle: const Text('Removes the active saved session from this device'),
               onTap: _disconnect,
             ),
           ],
