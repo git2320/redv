@@ -301,6 +301,78 @@ class _MediaViewerTileState extends State<MediaViewerTile> {
     }
   }
 
+  Future<void> _showPlayerSettings() async {
+    final controller = _video;
+    if (controller == null) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF121212),
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text('Player settings', style: TextStyle(color: Colors.white)),
+              ),
+              ListTile(
+                leading: const Icon(Icons.speed_rounded, color: Colors.white),
+                title: const Text('Playback speed', style: TextStyle(color: Colors.white)),
+                trailing: Text('${_speed}x', style: const TextStyle(color: Colors.white70)),
+                onTap: () {
+                  Navigator.pop(context);
+                  unawaited(_pickSpeed());
+                },
+              ),
+              ListTile(
+                leading: Icon(_looping ? Icons.repeat_rounded : Icons.repeat_one_rounded, color: Colors.white),
+                title: Text(_looping ? 'Loop: on' : 'Loop: off', style: const TextStyle(color: Colors.white)),
+                onTap: () {
+                  unawaited(_toggleLoop());
+                  Navigator.pop(context);
+                },
+              ),
+              ListTile(
+                leading: Icon(_muted ? Icons.volume_off_rounded : Icons.volume_up_rounded, color: Colors.white),
+                title: Text(_muted ? 'Muted' : 'Sound on', style: const TextStyle(color: Colors.white)),
+                onTap: () {
+                  unawaited(_toggleMute());
+                  Navigator.pop(context);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.picture_in_picture_alt_rounded, color: Colors.white),
+                title: const Text('Picture in picture', style: TextStyle(color: Colors.white)),
+                onTap: () {
+                  Navigator.pop(context);
+                  unawaited(_enterPip());
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.open_in_new_rounded, color: Colors.white),
+                title: const Text('Open with', style: TextStyle(color: Colors.white)),
+                onTap: () {
+                  Navigator.pop(context);
+                  unawaited(OpenFilex.open(_path!));
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.info_outline_rounded, color: Colors.white),
+                title: const Text('Details', style: TextStyle(color: Colors.white)),
+                onTap: () {
+                  Navigator.pop(context);
+                  widget.onRequestInfo();
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _pickSpeed() async {
     final controller = _video;
     if (controller == null) return;
@@ -315,7 +387,7 @@ class _MediaViewerTileState extends State<MediaViewerTile> {
               padding: EdgeInsets.all(16),
               child: Text('Playback speed', style: TextStyle(color: Colors.white)),
             ),
-            for (final value in [0.5, 1.0, 1.5, 2.0])
+            for (final value in [0.5, 1.0, 1.25, 1.5, 2.0])
               ListTile(
                 title: Text('${value}x', style: const TextStyle(color: Colors.white)),
                 trailing: _speed == value
@@ -583,6 +655,11 @@ class _MediaViewerTileState extends State<MediaViewerTile> {
                     Icons.picture_in_picture_alt_rounded,
                     'Picture in picture',
                     _enterPip,
+                  ),
+                  _controlButton(
+                    Icons.more_vert_rounded,
+                    'Player settings',
+                    _showPlayerSettings,
                   ),
                   ],
                 ),
