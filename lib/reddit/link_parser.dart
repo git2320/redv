@@ -1,0 +1,74 @@
+import 'package:path/path.dart' as p;
+
+class LinkParser {
+  const LinkParser._();
+
+  static final RegExp _urlPattern = RegExp(r'https?://[^\s<>"]+', caseSensitive: false);
+
+  static const _mediaExtensions = {
+    '.mp4', '.m4v', '.webm', '.mov', '.mkv', '.gif', '.gifv',
+    '.jpg', '.jpeg', '.png', '.webp', '.mp3', '.m4a', '.aac', '.wav',
+  };
+
+  /// Pulls the first http(s) URL out of pasted text.
+  static String? extractUrl(String text) {
+    final match = _urlPattern.firstMatch(text.trim());
+    if (match == null) return null;
+    return match.group(0)!.replaceAll(RegExp(r'[)\].,;]+$'), '');
+  }
+
+  static bool isRedditHost(String url) {
+    final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
+    return host == 'reddit.com' ||
+        host.endsWith('.reddit.com') ||
+        host == 'redd.it' ||
+        host.endsWith('.redd.it');
+  }
+
+  static bool isRedditPost(String url) {
+    if (!isRedditHost(url)) return false;
+    final uri = Uri.tryParse(url);
+    if (uri == null) return false;
+    return uri.pathSegments.contains('comments') ||
+        uri.host.endsWith('redd.it') ||
+        uri.path.toLowerCase().contains('/s/');
+  }
+
+  static bool isVreddit(String url) {
+    final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
+    return host == 'v.redd.it' || host.endsWith('.v.redd.it');
+  }
+
+  static bool isMediaFile(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return false;
+    final ext = p.extension(uri.path).toLowerCase();
+    return _mediaExtensions.contains(ext);
+  }
+
+  static bool isImageFile(String url) {
+    final ext = p.extension(Uri.tryParse(url)?.path ?? '').toLowerCase();
+    return {'.jpg', '.jpeg', '.png', '.webp'}.contains(ext);
+  }
+
+  static bool isGifFile(String url) {
+    final ext = p.extension(Uri.tryParse(url)?.path ?? '').toLowerCase();
+    return ext == '.gif' || ext == '.gifv';
+  }
+
+  /// Strips query, fragments and trailing slash, then appends `/` if needed.
+  static String cleanPostUrl(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return url;
+    var path = uri.path;
+    while (path.endsWith('/')) {
+      path = path.substring(0, path.length - 1);
+    }
+    return '${uri.scheme}://${uri.host}$path';
+  }
+
+  static bool looksLikeRedditMediaId(String url) {
+    final segments = Uri.tryParse(url)?.pathSegments ?? const [];
+    return segments.isNotEmpty && RegExp(r'^[a-z0-9]{5,10}$').hasMatch(segments.first);
+  }
+}

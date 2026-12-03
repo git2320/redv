@@ -1,0 +1,349 @@
+import 'dart:convert';
+
+import 'package:dio/dio.dart';
+
+import '../core/config.dart';
+import '../data/models.dart';
+import 'link_parser.dart';
+
+class RedditException implements Exception {
+  RedditException(this.message, {this.code});
+  final String message;
+  final int? code;
+  @override
+  String toString() => message;
+}
+
+/// A single downloadable target resolved from a link.
+class ResolvedMedia {
+  const ResolvedMedia({
+    required this.title,
+    required this.kind,
+    this.author,
+    this.subreddit,
+    this.videoUrl,
+    this.audioUrl,
+    this.images = const [],
+    this.durationMs = 0,
+    this.width = 0,
+    this.height = 0,
+    this.headers = const {},
+  });
+
+  final String title;
+  final MediaKind kind;
+  final String? author;
+  final String? subreddit;
+  final String? videoUrl;
+  final String? audioUrl;
+  final List<String> images;
+  final int durationMs;
+  final int width;
+  final int height;
+  final Map<String, String> headers;
+
+  bool get needsMux => videoUrl != null && audioUrl != null;
+}
+
+class RedditClient {
+  RedditClient() {
+    _dio = Dio(BaseOptions(
+      connectTimeout: const Duration(seconds: 20),
+      receiveTimeout: const Duration(minutes: 5),
+      followRedirects: true,
+      maxRedirects: 5,
+      headers: {
+        'User-Agent': AppConfig.userAgent,
+        'Accept': 'application/json, text/plain, */*',
+      },
+    ));
+  }
+
+  late final Dio _dio;
+
+  Future<ResolvedMedia> resolve(String rawInput) async {
+    final url = LinkParser.extractUrl(rawInput) ?? rawInput.trim();
+    final uri = Uri.tryParse(url);
+    if (uri == null || !uri.hasScheme) {
+      throw RedditException('That does not look like a link.');
+    }
+
+    if (LinkParser.isRedditPost(url) && !LinkParser.isVreddit(url)) {
+      return _resolvePost(_normalizePostUrl(url));
+    }
+    if (url.contains('DASHPlaylist.mpd')) {
+      return _resolveDashOnly(url);
+    }
+    if (LinkParser.isMediaFile(url)) {
+      return _direct(url);
+    }
+    if (LinkParser.isVreddit(url)) {
+      return _resolveVredditPage(url);
+    }
+    // Unknown host: try as a direct file, then give up with a clear message.
+    return _direct(url);
+  }
+
+  String _normalizePostUrl(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return url;
+    var host = uri.host;
+    if (host == 'redd.it' || host.endsWith('.redd.it')) host = 'www.reddit.com';
+    var path = uri.path;
+    while (path.endsWith('/')) {
+      path = path.substring(0, path.length - 1);
+    }
+    return 'https://$host$path';
+  }
+
+  ResolvedMedia _direct(String url) {
+    final segments = Uri.tryParse(url)?.pathSegments ?? const <String>[];
+    final name = segments.isEmpty ? 'download' : segments.last;
+    final title = name.replaceAll(RegExp(r'\.[a-zA-Z0-9]+$'), '').replaceAll(RegExp(r'[_+]'), ' ');
+    final kind = LinkParser.isGifFile(url)
+        ? MediaKind.gif
+        : LinkParser.isImageFile(url)
+            ? MediaKind.image
+            : (pIsAudio(url) ? MediaKind.audio : MediaKind.video);
+    return ResolvedMedia(
+      title: title.isEmpty ? 'Download' : title,
+      kind: kind,
+      videoUrl: kind == MediaKind.image ? null : url,
+      images: kind == MediaKind.image ? [url] : const [],
+    );
+  }
+
+  bool pIsAudio(String url) {
+    final path = Uri.tryParse(url)?.path.toLowerCase() ?? '';
+    return path.endsWith('.mp3') || path.endsWith('.m4a') || path.endsWith('.aac') || path.endsWith('.wav');
+  }
+
+  Future<ResolvedMedia> _resolvePost(String postUrl) async {
+    final jsonUrl = '$postUrl.json?raw_json=1&limit=1';
+    Response<dynamic> response;
+    try {
+      response = await _dio.get<dynamic>(jsonUrl);
+    } on DioException catch (e) {
+      final status = e.response?.statusCode;
+      if (status == 403 || status == 401 || status == 429) {
+        throw RedditException(
+          'Reddit refused this request. Paste a direct media link instead, '
+          'or configure a Reddit client id for OAuth.',
+          code: status,
+        );
+      }
+      throw RedditException('Could not reach Reddit for this link. Check your connection and try again.',
+          code: status);
+    }
+
+    final data = response.data;
+    Map<String, dynamic>? post;
+    try {
+      final decoded = data is String ? jsonDecode(data) : data;
+      final listing = (decoded as List).first;
+      final children = (listing as Map<String, dynamic>)['data']['children'] as List;
+      post = (children.first as Map<String, dynamic>)['data'] as Map<String, dynamic>;
+    } catch (_) {
+      throw RedditException('Reddit returned an unexpected response for this link.');
+    }
+
+    final title = (post['title'] as String?)?.trim();
+    final author = post['author'] as String?;
+    final subreddit = post['subreddit'] as String?;
+
+    // Gallery posts.
+    if (post['is_gallery'] == true) {
+      final images = <String>[];
+      final metadata = post['media_metadata'] as Map<String, dynamic>? ?? {};
+      final items = (post['gallery_data'] as Map<String, dynamic>?)?['items'] as List? ?? [];
+      for (final item in items) {
+        final id = (item as Map<String, dynamic>)['media_id'] as String?;
+        if (id == null) continue;
+        final meta = metadata[id] as Map<String, dynamic>?;
+        final source = (meta?['s'] as Map<String, dynamic>?)?['u'] as String?;
+        if (source != null) images.add(_unescape(source));
+      }
+      if (images.isNotEmpty) {
+        return ResolvedMedia(
+          title: title ?? 'Reddit gallery',
+          kind: MediaKind.image,
+          author: author,
+          subreddit: subreddit,
+          images: images,
+        );
+      }
+    }
+
+    // Hosted Reddit video.
+    final video = (post['secure_media'] as Map<String, dynamic>?)?['reddit_video'] ??
+        (post['media'] as Map<String, dynamic>?)?['reddit_video'];
+    if (video is Map<String, dynamic>) {
+      final dashUrl = video['dash_url'] as String?;
+      final fallback = (video['fallback_url'] as String?)?.replaceAll('&amp;', '&');
+      final width = (video['width'] as num?)?.toInt() ?? 0;
+      final height = (video['height'] as num?)?.toInt() ?? 0;
+      final duration = (((video['duration'] as num?)?.toDouble() ?? 0) * 1000).round();
+      if (dashUrl != null) {
+        final streams = await _resolveDash(dashUrl, highest: true);
+        if (streams != null) {
+          return ResolvedMedia(
+            title: title ?? 'Reddit video',
+            kind: MediaKind.video,
+            author: author,
+            subreddit: subreddit,
+            videoUrl: streams.video,
+            audioUrl: streams.audio,
+            durationMs: duration,
+            width: width,
+            height: height,
+          );
+        }
+      }
+      if (fallback != null) {
+        return ResolvedMedia(
+          title: title ?? 'Reddit video',
+          kind: MediaKind.video,
+          author: author,
+          subreddit: subreddit,
+          videoUrl: fallback,
+          durationMs: duration,
+          width: width,
+          height: height,
+        );
+      }
+    }
+
+    // Direct media in the post body.
+    String? previewUrl;
+    final preview = post['preview'];
+    if (preview is Map<String, dynamic>) {
+      final previewImages = preview['images'];
+      if (previewImages is List && previewImages.isNotEmpty) {
+        final first = previewImages.first;
+        if (first is Map<String, dynamic>) {
+          final source = first['source'];
+          if (source is Map<String, dynamic>) {
+            previewUrl = source['url'] as String?;
+          }
+        }
+      }
+    }
+
+    final candidates = <String?>[
+      post['url_overridden_by_dest'] as String?,
+      post['url'] as String?,
+      previewUrl,
+    ].whereType<String>().map(_unescape).toList();
+
+    for (final candidate in candidates) {
+      if (LinkParser.isMediaFile(candidate)) {
+        final resolved = _direct(candidate);
+        return ResolvedMedia(
+          title: title ?? resolved.title,
+          kind: resolved.kind,
+          author: author,
+          subreddit: subreddit,
+          videoUrl: resolved.videoUrl,
+          images: resolved.images,
+        );
+      }
+    }
+
+    throw RedditException('This post has no media redv can download.');
+  }
+
+  Future<ResolvedMedia> _resolveVredditPage(String url) async {
+    try {
+      final response = await _dio.get<String>(url, options: Options(responseType: ResponseType.plain));
+      final html = response.data ?? '';
+      final mpd = RegExp(r'https://v\.redd\.it/[a-z0-9]+/DASHPlaylist\.mpd[^"\\\s]*')
+          .firstMatch(html)
+          ?.group(0);
+      if (mpd != null) {
+        final streams = await _resolveDash(_unescape(mpd), highest: true);
+        if (streams != null) {
+          return ResolvedMedia(
+            title: 'Reddit video',
+            kind: MediaKind.video,
+            videoUrl: streams.video,
+            audioUrl: streams.audio,
+          );
+        }
+      }
+      throw RedditException('Could not find a video stream at that link.');
+    } on DioException {
+      throw RedditException('Could not reach Reddit for this link.');
+    }
+  }
+
+  Future<ResolvedMedia> _resolveDashOnly(String url) async {
+    final streams = await _resolveDash(url, highest: true);
+    if (streams == null) throw RedditException('Could not read the DASH manifest.');
+    return ResolvedMedia(
+      title: 'Reddit video',
+      kind: MediaKind.video,
+      videoUrl: streams.video,
+      audioUrl: streams.audio,
+    );
+  }
+
+  Future<_DashStreams?> _resolveDash(String dashUrl, {required bool highest}) async {
+    try {
+      final response = await _dio.get<String>(dashUrl, options: Options(responseType: ResponseType.plain));
+      final xml = response.data ?? '';
+      final base = Uri.parse(dashUrl);
+      final representations = RegExp(r'<Representation\b([^>]*)>(.*?)</Representation>',
+              dotAll: true, caseSensitive: false)
+          .allMatches(xml);
+
+      String? video;
+      String? audio;
+      var bestVideo = -1;
+      var bestAudio = -1;
+
+      for (final rep in representations) {
+        final attrs = rep.group(1) ?? '';
+        final body = rep.group(2) ?? '';
+        final bandwidth = int.tryParse(RegExp(r'bandwidth="(\d+)"').firstMatch(attrs)?.group(1) ?? '') ?? 0;
+        final mime = RegExp(r'mimeType="([^"]+)"').firstMatch(attrs)?.group(1) ?? '';
+        final codecs = RegExp(r'codecs="([^"]+)"').firstMatch(attrs)?.group(1) ?? '';
+        final baseUrl = RegExp(r'<BaseURL>([^<]+)</BaseURL>', caseSensitive: false)
+            .firstMatch(body)
+            ?.group(1)
+            ?.trim();
+        if (baseUrl == null) continue;
+        final resolved = base.resolve(_unescape(baseUrl)).toString();
+        final isAudio = mime.startsWith('audio') || codecs.contains('mp4a') || codecs.contains('opus');
+        final isVideo = mime.startsWith('video') || codecs.contains('avc') || codecs.contains('hev') || codecs.contains('vp9');
+        if (isAudio) {
+          if (highest ? bandwidth > bestAudio : (bestAudio == -1 || bandwidth < bestAudio)) {
+            bestAudio = bandwidth;
+            audio = resolved;
+          }
+        } else if (isVideo) {
+          if (highest ? bandwidth > bestVideo : (bestVideo == -1 || bandwidth < bestVideo)) {
+            bestVideo = bandwidth;
+            video = resolved;
+          }
+        }
+      }
+      if (video == null) return null;
+      return _DashStreams(video: video, audio: audio);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String _unescape(String value) => value
+      .replaceAll('&amp;', '&')
+      .replaceAll('\\u0026', '&')
+      .replaceAll('&lt;', '<')
+      .replaceAll('&gt;', '>');
+}
+
+class _DashStreams {
+  const _DashStreams({required this.video, this.audio});
+  final String video;
+  final String? audio;
+}
+

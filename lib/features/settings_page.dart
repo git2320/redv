@@ -1,0 +1,328 @@
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../app.dart';
+import '../core/config.dart';
+import '../core/l10n.dart';
+import '../core/theme.dart';
+import '../core/utils.dart';
+import '../data/media_store.dart';
+import '../data/settings.dart';
+import '../services/backup_service.dart';
+import '../services/pro_service.dart';
+import '../ui/common.dart';
+import 'library_page.dart';
+import 'paywall_page.dart';
+
+class SettingsPage extends StatelessWidget {
+  const SettingsPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final l = L10n.of(context);
+    final settings = context.watch<Settings>();
+    final store = context.watch<MediaStore>();
+    final pro = context.watch<ProService>();
+    final theme = Theme.of(context);
+
+    return Scaffold(
+      appBar: AppBar(title: Text(l.t('settings'))),
+      body: ListView(
+        padding: const EdgeInsets.only(bottom: 40),
+        children: [
+          if (!pro.isPro)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+              child: Card(
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => pushPage(context, const PaywallPage()),
+                  child: Container(
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(colors: [AppTheme.brandDeep, AppTheme.brand]),
+                    ),
+                    padding: const EdgeInsets.all(18),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.workspace_premium_rounded, color: Colors.white, size: 30),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(l.t('pro'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 16)),
+                              const SizedBox(height: 3),
+                              Text(l.t('free_limit_note'), style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                            ],
+                          ),
+                        ),
+                        const Icon(Icons.chevron_right_rounded, color: Colors.white),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          SectionHeader(l.t('settings_appearance')),
+          SectionTile(
+            icon: Icons.palette_outlined,
+            title: l.t('theme'),
+            subtitle: switch (settings.themeMode) {
+              ThemeMode.light => l.t('theme_light'),
+              ThemeMode.dark => l.t('theme_dark'),
+              ThemeMode.system => l.t('theme_system'),
+            },
+            onTap: () => _pickTheme(context),
+          ),
+          SectionTile(
+            icon: Icons.translate_rounded,
+            title: l.t('language'),
+            subtitle: L10n.languageNames[settings.locale] ?? 'English',
+            onTap: () => _pickLanguage(context),
+          ),
+          SectionHeader(l.t('settings_downloads')),
+          SectionTile(
+            icon: Icons.folder_outlined,
+            title: l.t('download_folder'),
+            subtitle: settings.downloadDir,
+            onTap: () => _pickFolder(context),
+          ),
+          SwitchListTile(
+            secondary: const Icon(Icons.wifi_rounded),
+            title: Text(l.t('wifi_only')),
+            subtitle: Text(l.t('wifi_only_sub'), style: const TextStyle(fontSize: 12)),
+            value: settings.wifiOnly,
+            onChanged: settings.setWifiOnly,
+          ),
+          SwitchListTile(
+            secondary: const Icon(Icons.high_quality_rounded),
+            title: Text(l.t('highest_quality')),
+            subtitle: Text(l.t('highest_quality_sub'), style: const TextStyle(fontSize: 12)),
+            value: settings.highestQuality,
+            onChanged: settings.setHighestQuality,
+          ),
+          SectionHeader(l.t('settings_library')),
+          SectionTile(
+            icon: Icons.storage_rounded,
+            title: 'Storage used',
+            subtitle: '${formatBytes(store.totalBytes)} · ${store.library.length} items',
+          ),
+          SectionTile(
+            icon: Icons.delete_outline_rounded,
+            title: l.t('trash'),
+            subtitle: '${store.trashed.length} items',
+            onTap: () => pushPage(context, const TrashPage()),
+          ),
+          SectionHeader(l.t('settings_backup')),
+          SwitchListTile(
+            secondary: const Icon(Icons.cloud_upload_outlined),
+            title: Text(l.t('auto_backup')),
+            subtitle: Text(l.t('auto_backup_sub'), style: const TextStyle(fontSize: 12)),
+            value: settings.autoBackup,
+            onChanged: (value) {
+              if (value && !pro.isPro) {
+                showSnack(context, 'Backup is a Pro feature');
+                pushPage(context, const PaywallPage());
+                return;
+              }
+              settings.setAutoBackup(value);
+            },
+          ),
+          SectionTile(
+            icon: Icons.save_alt_rounded,
+            title: l.t('backup_now'),
+            subtitle: 'Export a zip with settings and media',
+            onTap: () => _backup(context),
+          ),
+          SectionTile(
+            icon: Icons.restore_rounded,
+            title: l.t('restore_backup'),
+            subtitle: 'Import a redv backup zip',
+            onTap: () => _restore(context),
+          ),
+          SectionHeader(l.t('settings_privacy')),
+          SectionTile(
+            icon: Icons.lock_outline_rounded,
+            title: 'Vault',
+            subtitle: 'PIN, decoy PIN, biometrics',
+            color: AppTheme.vault,
+            onTap: () => showSnack(context, 'Open the Vault tab to manage it'),
+          ),
+          SectionHeader(l.t('settings_about')),
+          SectionTile(
+            icon: Icons.info_outline_rounded,
+            title: l.t('about'),
+            subtitle: '${AppConfig.appName} ${AppConfig.version} · ${AppConfig.packageId}',
+            onTap: () => _about(context),
+          ),
+          SectionTile(
+            icon: Icons.code_rounded,
+            title: l.t('licenses'),
+            onTap: () => showLicensePage(
+              context: context,
+              applicationName: AppConfig.appName,
+              applicationVersion: AppConfig.version,
+            ),
+          ),
+          if (pro.isPro)
+            SectionTile(
+              icon: Icons.workspace_premium_outlined,
+              title: 'redv Pro active',
+              subtitle: pro.billingConfigured ? 'Manage in Google Play' : 'Local test unlock',
+              trailing: TextButton(
+                onPressed: () async {
+                  await pro.revokeLocal();
+                  if (context.mounted) showSnack(context, 'Pro removed (test build)');
+                },
+                child: const Text('Turn off'),
+              ),
+            ),
+          const SizedBox(height: 24),
+          Center(
+            child: Text(
+              AppConfig.tagline,
+              style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withValues(alpha: 0.35)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _pickTheme(BuildContext context) async {
+    final settings = context.read<Settings>();
+    final l = L10n.of(context);
+    final choice = await showModalBottomSheet<ThemeMode>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final entry in {
+              ThemeMode.system: l.t('theme_system'),
+              ThemeMode.light: l.t('theme_light'),
+              ThemeMode.dark: l.t('theme_dark'),
+            }.entries)
+              ListTile(
+                leading: Icon(switch (entry.key) {
+                  ThemeMode.light => Icons.light_mode_outlined,
+                  ThemeMode.dark => Icons.dark_mode_outlined,
+                  ThemeMode.system => Icons.brightness_auto_outlined,
+                }),
+                title: Text(entry.value),
+                trailing: settings.themeMode == entry.key ? const Icon(Icons.check_rounded) : null,
+                onTap: () => Navigator.pop(context, entry.key),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (choice != null) await settings.setTheme(choice);
+  }
+
+  Future<void> _pickLanguage(BuildContext context) async {
+    final settings = context.read<Settings>();
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final entry in L10n.languageNames.entries)
+              ListTile(
+                title: Text(entry.value),
+                trailing: settings.locale == entry.key ? const Icon(Icons.check_rounded) : null,
+                onTap: () => Navigator.pop(context, entry.key),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (choice != null) await settings.setLocale(choice);
+  }
+
+  Future<void> _pickFolder(BuildContext context) async {
+    final settings = context.read<Settings>();
+    final dir = await FilePicker.platform.getDirectoryPath(dialogTitle: 'Choose download folder');
+    if (dir == null) return;
+    await ensureDir(dir);
+    await settings.setDownloadDir(dir);
+  }
+
+  Future<void> _backup(BuildContext context) async {
+    final dir = await FilePicker.platform.getDirectoryPath(dialogTitle: 'Where should the backup go?');
+    if (dir == null || !context.mounted) return;
+    final backup = context.read<BackupService>();
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => const Center(
+        child: Card(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator())),
+      ),
+    );
+    try {
+      final file = await backup.backupTo(dir);
+      if (!context.mounted) return;
+      Navigator.of(context).pop();
+      showSnack(context, 'Backup saved: ${file.path}');
+    } catch (e) {
+      if (!context.mounted) return;
+      Navigator.of(context).pop();
+      showSnack(context, 'Backup failed: $e');
+    }
+  }
+
+  Future<void> _restore(BuildContext context) async {
+    final picked = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['zip']);
+    final path = picked?.files.single.path;
+    if (path == null || !context.mounted) return;
+    final backup = context.read<BackupService>();
+    try {
+      final count = await backup.restoreFrom(path);
+      if (context.mounted) showSnack(context, 'Restored $count items');
+    } catch (e) {
+      if (context.mounted) showSnack(context, 'Restore failed: $e');
+    }
+  }
+
+  Future<void> _about(BuildContext context) async {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('redv'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Your Reddit media library.', style: TextStyle(fontSize: 13)),
+            const SizedBox(height: 12),
+            Text('Version ${AppConfig.version} · ${AppConfig.packageId}',
+                style: const TextStyle(fontSize: 12)),
+            const SizedBox(height: 16),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.privacy_tip_outlined),
+              title: const Text('Privacy policy'),
+              onTap: () => launchUrl(Uri.parse(AppConfig.privacyUrl), mode: LaunchMode.externalApplication),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.description_outlined),
+              title: const Text('Terms of use'),
+              onTap: () => launchUrl(Uri.parse(AppConfig.termsUrl), mode: LaunchMode.externalApplication),
+            ),
+            const Text(
+              'redv is an independent, from-scratch client. It is not affiliated with Reddit.',
+              style: TextStyle(fontSize: 11, height: 1.4),
+            ),
+          ],
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
+      ),
+    );
+  }
+}

@@ -1,0 +1,262 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:path/path.dart' as p;
+
+import '../core/utils.dart';
+import '../data/models.dart';
+
+class EmptyState extends StatelessWidget {
+  const EmptyState({
+    super.key,
+    required this.title,
+    required this.message,
+    this.asset = 'assets/svg/empty.svg',
+    this.action,
+  });
+
+  final String title;
+  final String message;
+  final String asset;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SvgPicture.asset(
+              asset,
+              width: 132,
+              height: 132,
+              colorFilter: ColorFilter.mode(
+                theme.colorScheme.onSurface.withValues(alpha: 0.16),
+                BlendMode.srcIn,
+              ),
+            ),
+            const SizedBox(height: 20),
+            Text(title, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+              ),
+            ),
+            if (action != null) ...[const SizedBox(height: 20), action!],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class MediaThumb extends StatelessWidget {
+  const MediaThumb({super.key, required this.item, this.radius = 14, this.showBadge = true});
+
+  final MediaItem item;
+  final double radius;
+  final bool showBadge;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final thumb = item.thumbPath;
+    Widget child;
+    if (thumb != null && File(thumb).existsSync()) {
+      child = Image.file(
+        File(thumb),
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => _placeholder(theme),
+      );
+    } else {
+      child = _placeholder(theme);
+    }
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          child,
+          if (showBadge)
+            Positioned(
+              left: 8,
+              top: 8,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.55),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(_kindIcon(item.kind), size: 12, color: Colors.white),
+                    if (item.durationMs > 0) ...[
+                      const SizedBox(width: 4),
+                      Text(
+                        formatDuration(item.durationMs),
+                        style: const TextStyle(fontSize: 10, color: Colors.white, fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          if (item.vaulted)
+            const Positioned(
+              right: 8,
+              top: 8,
+              child: Icon(Icons.lock_rounded, size: 16, color: Colors.white),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _placeholder(ThemeData theme) => Container(
+        color: theme.colorScheme.surfaceContainerHighest,
+        alignment: Alignment.center,
+        child: Icon(
+          _kindIcon(item.kind),
+          size: 34,
+          color: theme.colorScheme.onSurface.withValues(alpha: 0.3),
+        ),
+      );
+
+  IconData _kindIcon(MediaKind kind) => switch (kind) {
+        MediaKind.video => Icons.play_arrow_rounded,
+        MediaKind.image => Icons.image_outlined,
+        MediaKind.gif => Icons.gif_box_outlined,
+        MediaKind.audio => Icons.music_note_rounded,
+      };
+}
+
+class SectionTile extends StatelessWidget {
+  const SectionTile({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+    this.onTap,
+    this.color,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+      leading: Container(
+        width: 38,
+        height: 38,
+        decoration: BoxDecoration(
+          color: (color ?? theme.colorScheme.primary).withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(11),
+        ),
+        child: Icon(icon, size: 20, color: color ?? theme.colorScheme.primary),
+      ),
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+      subtitle: subtitle == null
+          ? null
+          : Text(subtitle!, style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withValues(alpha: 0.55))),
+      trailing: trailing,
+      onTap: onTap,
+    );
+  }
+}
+
+class SectionHeader extends StatelessWidget {
+  const SectionHeader(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 6),
+      child: Text(
+        text.toUpperCase(),
+        style: TextStyle(
+          fontSize: 11,
+          letterSpacing: 0.8,
+          fontWeight: FontWeight.w700,
+          color: theme.colorScheme.primary,
+        ),
+      ),
+    );
+  }
+}
+
+class ProgressPill extends StatelessWidget {
+  const ProgressPill({super.key, required this.progress, this.label});
+  final double progress;
+  final String? label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(99),
+          child: LinearProgressIndicator(
+            value: progress.clamp(0.0, 1.0),
+            minHeight: 6,
+            backgroundColor: theme.colorScheme.surfaceContainerHighest,
+          ),
+        ),
+        if (label != null) ...[
+          const SizedBox(height: 6),
+          Text(label!, style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withValues(alpha: 0.55))),
+        ],
+      ],
+    );
+  }
+}
+
+String fileExtensionLabel(String path) => p.extension(path).replaceFirst('.', '').toUpperCase();
+
+Future<String?> promptText(
+  BuildContext context, {
+  required String title,
+  String? hint,
+  String initial = '',
+}) {
+  final controller = TextEditingController(text: initial);
+  return showDialog<String>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(title),
+      content: TextField(
+        controller: controller,
+        autofocus: true,
+        decoration: InputDecoration(hintText: hint),
+        onSubmitted: (value) => Navigator.pop(context, value.trim()),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, controller.text.trim()),
+          child: const Text('Save'),
+        ),
+      ],
+    ),
+  );
+}

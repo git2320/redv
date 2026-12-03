@@ -1,0 +1,13 @@
+.dart_tool/
+.dart_tool/package_config.json
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+.idea/
+.vscode/
+*.iml
+*.log
+local.properties
+.DS_Store
+/pubspec.lock

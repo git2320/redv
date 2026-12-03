@@ -1,0 +1,322 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:dio/dio.dart';
+import 'package:ffmpeg_kit_flutter_new/ffmpeg_kit.dart';
+import 'package:ffmpeg_kit_flutter_new/return_code.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
+
+import '../core/utils.dart';
+import '../data/media_store.dart';
+import '../data/models.dart';
+import '../data/queue_store.dart';
+import '../data/settings.dart';
+import '../reddit/link_parser.dart';
+import '../reddit/reddit_client.dart';
+
+/// Resolves links, downloads streams, muxes DASH audio+video and files the
+/// result into the library.
+class DownloadService extends ChangeNotifier {
+  DownloadService({
+    required this.queue,
+    required this.library,
+    required this.settings,
+    required this.reddit,
+  }) {
+    _dio = Dio(BaseOptions(
+      headers: {'User-Agent': 'Mozilla/5.0 (Linux; Android 13) redv/1.0'},
+      connectTimeout: const Duration(seconds: 20),
+      receiveTimeout: const Duration(minutes: 10),
+      followRedirects: true,
+    ));
+  }
+
+  final QueueStore queue;
+  final MediaStore library;
+  final Settings settings;
+  final RedditClient reddit;
+
+  late final Dio _dio;
+  final Map<int, CancelToken> _tokens = {};
+  final Set<int> _runningIds = {};
+  bool _pumping = false;
+  int _lastProgressTick = 0;
+
+  bool get isBusy => _runningIds.isNotEmpty || _pumping;
+
+  Future<void> enqueue(String input, {String? title}) async {
+    final url = LinkParser.extractUrl(input) ?? input.trim();
+    final item = await queue.add(url, title ?? 'Queued download');
+    notifyListeners();
+    unawaited(pump());
+    return;
+  }
+
+  Future<void> retry(QueueItem item) async {
+    await queue.update(item.copyWith(status: QueueStatus.queued, progress: 0, clearError: true));
+    unawaited(pump());
+  }
+
+  Future<void> cancel(QueueItem item) async {
+    final id = item.id;
+    if (id != null) _tokens[id]?.cancel('canceled');
+    await queue.update(item.copyWith(status: QueueStatus.canceled));
+    notifyListeners();
+  }
+
+  Future<void> pump() async {
+    if (_pumping) return;
+    _pumping = true;
+    notifyListeners();
+    try {
+      while (true) {
+        final limit = settings.pro ? 3 : 1;
+        final pending = queue.items.where((e) => e.status == QueueStatus.queued).toList();
+        final running = _runningIds.length;
+        if (pending.isEmpty) {
+          if (running == 0) break;
+          await Future<void>.delayed(const Duration(milliseconds: 300));
+          continue;
+        }
+        if (running >= limit) {
+          await Future<void>.delayed(const Duration(milliseconds: 300));
+          continue;
+        }
+        final batch = pending.take(limit - running).toList();
+        for (final item in batch) {
+          final id = item.id;
+          if (id == null) continue;
+          _runningIds.add(id);
+          unawaited(_process(item).whenComplete(() {
+            _runningIds.remove(id);
+            _tokens.remove(id);
+            notifyListeners();
+          }));
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+      }
+    } finally {
+      _pumping = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> _isMetered() async {
+    // Implemented natively in MainActivity (no extra plugin needed).
+    try {
+      final channel = MethodChannelBridge.instance;
+      return await channel.isMetered();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _process(QueueItem item) async {
+    final id = item.id!;
+    var current = item;
+    final token = CancelToken();
+    _tokens[id] = token;
+    final tempFiles = <File>[];
+    try {
+      await queue.update(current.copyWith(
+        status: QueueStatus.resolving,
+        progress: 0.02,
+        clearError: true,
+      ));
+
+      if (settings.wifiOnly && await _isMetered()) {
+        throw RedditException('Wi-Fi only is on. Connect to Wi-Fi or turn the setting off.');
+      }
+
+      final resolved = await reddit.resolve(item.url);
+      await ensureDir(settings.downloadDir);
+
+      final stamp = DateTime.now().millisecondsSinceEpoch;
+      final baseName = sanitizeFileName(
+        resolved.title.isEmpty ? 'redv' : resolved.title,
+        max: 60,
+      );
+
+      if (resolved.kind == MediaKind.image && resolved.images.isNotEmpty) {
+        var index = 0;
+        for (final imageUrl in resolved.images) {
+          index++;
+          final ext = _extensionFor(imageUrl, '.jpg');
+          final target = uniquePath(
+            settings.downloadDir,
+            resolved.images.length > 1 ? '$baseName ($index)' : baseName,
+            ext,
+          );
+          await _dio.download(imageUrl, target, cancelToken: token, headers: _headersFor(imageUrl));
+          final file = File(target);
+          await library.add(MediaItem(
+            path: target,
+            thumbPath: target,
+            title: resolved.images.length > 1 ? '${resolved.title} ($index)' : resolved.title,
+            subreddit: resolved.subreddit,
+            author: resolved.author,
+            sourceUrl: item.url,
+            kind: MediaKind.image,
+            sizeBytes: await file.length(),
+            createdAt: stamp + index,
+          ));
+          if (resolved.images.length > 1) {
+            await queue.update(current.copyWith(progress: 0.2 + 0.8 * index / resolved.images.length));
+          }
+        }
+        await queue.update(current.copyWith(status: QueueStatus.done, progress: 1));
+        return;
+      }
+
+      final videoUrl = resolved.videoUrl;
+      if (videoUrl == null) {
+        throw RedditException('No downloadable media was found at this link.');
+      }
+
+      final videoExt = resolved.kind == MediaKind.audio ? _extensionFor(videoUrl, '.mp3') : '.mp4';
+      final tempVideo = p.join(Directory.systemTemp.path, 'redv_${stamp}_v${_extOr(videoUrl, videoExt)}');
+      final tempAudio = resolved.audioUrl != null
+          ? p.join(Directory.systemTemp.path, 'redv_${stamp}_a.m4a')
+          : null;
+      tempFiles.add(File(tempVideo));
+      if (tempAudio != null) tempFiles.add(File(tempAudio));
+
+      await queue.update(current.copyWith(status: QueueStatus.downloading, title: resolved.title, progress: 0.05));
+      await _dio.download(
+        videoUrl,
+        tempVideo,
+        cancelToken: token,
+        headers: _headersFor(videoUrl),
+        onReceiveProgress: (received, total) {
+          if (total <= 0) return;
+          final now = DateTime.now().millisecondsSinceEpoch;
+          if (now - _lastProgressTick < 400) return;
+          _lastProgressTick = now;
+          final share = resolved.audioUrl != null ? 0.75 : 0.9;
+          queue.update(current.copyWith(
+            status: QueueStatus.downloading,
+            progress: 0.05 + share * (received / total),
+          ));
+        },
+      );
+
+      if (tempAudio != null && resolved.audioUrl != null) {
+        await queue.update(current.copyWith(status: QueueStatus.downloading, progress: 0.82));
+        await _dio.download(
+          resolved.audioUrl!,
+          tempAudio,
+          cancelToken: token,
+          headers: _headersFor(resolved.audioUrl!),
+        );
+      }
+
+      await queue.update(current.copyWith(status: QueueStatus.processing, progress: 0.9));
+      final ext = resolved.kind == MediaKind.audio ? videoExt : '.mp4';
+      final target = uniquePath(settings.downloadDir, baseName, ext);
+
+      if (tempAudio != null) {
+        final session = await FFmpegKit.execute(
+          '-y -i "$tempVideo" -i "$tempAudio" -c copy -map 0:v:0 -map 1:a:0 -shortest "$target"',
+        );
+        final code = await session.getReturnCode();
+        if (!ReturnCode.isSuccess(code)) {
+          // Some streams cannot be copied; try a conservative re-encode.
+          final retry = await FFmpegKit.execute(
+            '-y -i "$tempVideo" -i "$tempAudio" -c:v libx264 -preset veryfast -crf 20 '
+            '-c:a aac -b:a 160k -shortest "$target"',
+          );
+          final retryCode = await retry.getReturnCode();
+          if (!ReturnCode.isSuccess(retryCode)) {
+            throw RedditException('Could not merge the audio and video streams.');
+          }
+        }
+      } else {
+        await File(tempVideo).copy(target);
+      }
+
+      final file = File(target);
+      final thumb = await _makeThumbnail(target, stamp);
+      await library.add(MediaItem(
+        path: target,
+        thumbPath: thumb,
+        title: resolved.title,
+        subreddit: resolved.subreddit,
+        author: resolved.author,
+        sourceUrl: item.url,
+        kind: resolved.kind,
+        sizeBytes: await file.length(),
+        durationMs: resolved.durationMs,
+        width: resolved.width,
+        height: resolved.height,
+        createdAt: stamp,
+      ));
+
+      await queue.update(current.copyWith(
+        status: QueueStatus.done,
+        progress: 1,
+        title: resolved.title,
+        clearError: true,
+      ));
+    } catch (e) {
+      final message = e is RedditException
+          ? e.message
+          : e is DioException && CancelToken.isCancel(e)
+              ? 'Canceled'
+              : 'Download failed';
+      final canceled = e is DioException && CancelToken.isCancel(e);
+      await queue.update(current.copyWith(
+        status: canceled ? QueueStatus.canceled : QueueStatus.failed,
+        error: message,
+      ));
+    } finally {
+      for (final file in tempFiles) {
+        try {
+          if (await file.exists()) await file.delete();
+        } catch (_) {}
+      }
+    }
+  }
+
+  Map<String, String> _headersFor(String url) {
+    if (LinkParser.isRedditHost(url) || LinkParser.isVreddit(url)) {
+      return {'User-Agent': 'Mozilla/5.0 (Linux; Android 13) redv/1.0'};
+    }
+    return const {};
+  }
+
+  String _extOr(String url, String fallback) => _extensionFor(url, fallback);
+
+  String _extensionFor(String url, String fallback) {
+    final ext = p.extension(Uri.tryParse(url)?.path ?? '').toLowerCase();
+    if (ext.length > 1 && ext.length <= 5 && RegExp(r'^\.[a-z0-9]+$').hasMatch(ext)) return ext;
+    return fallback;
+  }
+
+  Future<String?> _makeThumbnail(String videoPath, int stamp) async {
+    final dir = Directory(p.join(settings.downloadDir, '.thumbs'));
+    if (!await dir.exists()) await dir.create(recursive: true);
+    final thumb = p.join(dir.path, 'thumb_$stamp.jpg');
+    for (final seek in ['1', '0']) {
+      final session = await FFmpegKit.execute(
+        '-y -ss $seek -i "$videoPath" -frames:v 1 -vf "scale=640:-1" "$thumb"',
+      );
+      final code = await session.getReturnCode();
+      if (ReturnCode.isSuccess(code)) return thumb;
+    }
+    return null;
+  }
+}
+
+/// Native connectivity check implemented in MainActivity.
+class MethodChannelBridge {
+  MethodChannelBridge._();
+  static final MethodChannelBridge instance = MethodChannelBridge._();
+  static const _channel = MethodChannel('com.redv/network');
+
+  Future<bool> isMetered() async {
+    final value = await _channel.invokeMethod<bool>('isMetered');
+    return value ?? false;
+  }
+}
