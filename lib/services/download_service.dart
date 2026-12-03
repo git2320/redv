@@ -231,9 +231,11 @@ class DownloadService extends ChangeNotifier {
             options: Options(headers: _headersFor(imageUrl)),
           );
           final file = File(target);
+          // Images are their own thumbnail; no extra file is generated or
+          // downloaded for them. GIFs and videos still get a still frame.
           await _addToLibrary(MediaItem(
             path: target,
-            thumbPath: target,
+            thumbPath: null,
             title: resolved.images.length > 1 ? '$displayTitle ($index)' : displayTitle,
             subreddit: resolved.subreddit,
             author: resolved.author,
