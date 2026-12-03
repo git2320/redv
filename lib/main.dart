@@ -7,6 +7,7 @@ import 'app.dart';
 import 'core/app_logger.dart';
 import 'data/db.dart';
 import 'data/media_store.dart';
+import 'data/playback_store.dart';
 import 'data/queue_store.dart';
 import 'data/settings.dart';
 import 'reddit/reddit_account.dart';
@@ -44,6 +45,7 @@ Future<void> main() async {
     vault: vault,
   );
   final tools = ToolsService(settings);
+  final playback = PlaybackStore();
   final backup = BackupService(settings: settings, library: media);
   final autoSync = SavedAutoSync(
     settings: settings,
@@ -60,6 +62,7 @@ Future<void> main() async {
         ChangeNotifierProvider.value(value: downloads),
         ChangeNotifierProvider.value(value: vault),
         Provider.value(value: tools),
+        Provider.value(value: playback),
         Provider.value(value: backup),
         ChangeNotifierProvider.value(value: account),
         ChangeNotifierProvider.value(value: autoSync),

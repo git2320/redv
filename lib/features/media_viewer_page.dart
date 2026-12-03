@@ -10,6 +10,7 @@ import 'package:video_player/video_player.dart';
 import '../app.dart';
 import '../core/app_logger.dart';
 import '../data/models.dart';
+import '../data/playback_store.dart';
 import '../data/settings.dart';
 import '../services/vault_service.dart';
 import 'item_details.dart';
@@ -109,6 +110,9 @@ class MediaViewerTile extends StatefulWidget {
 class _MediaViewerTileState extends State<MediaViewerTile> {
   String? _path;
   VideoPlayerController? _video;
+  PlaybackStore? _playback;
+  DateTime _lastSavedAt = DateTime.fromMillisecondsSinceEpoch(0);
+  bool _resumed = false;
   bool _loading = true;
   String? _error;
   bool _controls = false;
@@ -142,13 +146,20 @@ class _MediaViewerTileState extends State<MediaViewerTile> {
   void dispose() {
     _hideTimer?.cancel();
     _feedbackTimer?.cancel();
-    _video?.removeListener(_onVideoTick);
-    unawaited(_video?.dispose());
+    final controller = _video;
+    final id = widget.item.id;
+    if (controller != null && id != null && _playback != null) {
+      unawaited(_playback!.save(id, controller.value.position.inMilliseconds));
+    }
+    controller?.removeListener(_onVideoTick);
+    unawaited(controller?.dispose());
     super.dispose();
   }
 
   Future<void> _prepare() async {
     try {
+      final playback = context.read<PlaybackStore>();
+      _playback = playback;
       var path = widget.item.path;
       if (widget.item.vaulted) {
         final file = await context.read<VaultService>().openForPlayback(widget.item);
@@ -168,6 +179,16 @@ class _MediaViewerTileState extends State<MediaViewerTile> {
         );
         await controller.initialize();
         await controller.setLooping(true);
+        final id = widget.item.id;
+        if (id != null) {
+          final saved = await playback.position(id);
+          if (saved != null &&
+              saved > 5000 &&
+              controller.value.duration > Duration(milliseconds: saved + 5000)) {
+            await controller.seekTo(Duration(milliseconds: saved));
+            _resumed = true;
+          }
+        }
         await controller.play();
         if (!mounted) {
           await controller.dispose();
@@ -181,6 +202,7 @@ class _MediaViewerTileState extends State<MediaViewerTile> {
         _path = path;
         _loading = false;
       });
+      if (_resumed) _flashFeedback('Resumed playback');
     } catch (e) {
       AppLogger.log('viewer', '${widget.item.path}: $e');
       if (!mounted) return;
@@ -192,6 +214,19 @@ class _MediaViewerTileState extends State<MediaViewerTile> {
   }
 
   void _onVideoTick() {
+    final controller = _video;
+    final id = widget.item.id;
+    final playback = _playback;
+    if (controller != null &&
+        id != null &&
+        playback != null &&
+        controller.value.isInitialized) {
+      final now = DateTime.now();
+      if (now.difference(_lastSavedAt) >= const Duration(seconds: 5)) {
+        _lastSavedAt = now;
+        unawaited(playback.save(id, controller.value.position.inMilliseconds));
+      }
+    }
     if (mounted) setState(() {});
   }
 
