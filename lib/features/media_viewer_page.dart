@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import 'package:video_player/video_player.dart';
 
 import '../app.dart';
+import '../core/app_logger.dart';
 import '../data/models.dart';
 import '../data/settings.dart';
 import '../services/vault_service.dart';
@@ -175,6 +176,7 @@ class _MediaViewerTileState extends State<MediaViewerTile> {
         _loading = false;
       });
     } catch (e) {
+      AppLogger.log('viewer', '${widget.item.path}: $e');
       if (!mounted) return;
       setState(() {
         _error = 'This file could not be opened.';

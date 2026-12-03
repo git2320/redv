@@ -3,9 +3,11 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../app.dart';
+import '../core/app_logger.dart';
 import '../core/config.dart';
 import '../core/l10n.dart';
 import '../core/theme.dart';
@@ -179,6 +181,12 @@ class SettingsPage extends StatelessWidget {
               applicationVersion: AppConfig.version,
             ),
           ),
+          SectionTile(
+            icon: Icons.bug_report_outlined,
+            title: 'Share diagnostics',
+            subtitle: 'Export the debug log to help fix a problem',
+            onTap: () => _shareDiagnostics(context),
+          ),
           const SizedBox(height: 24),
           Center(
             child: Text(
@@ -298,6 +306,17 @@ class SettingsPage extends StatelessWidget {
     } catch (e) {
       if (context.mounted) showSnack(context, 'Restore failed: $e');
     }
+  }
+
+  Future<void> _shareDiagnostics(BuildContext context) async {
+    final file = await AppLogger.export();
+    if (file == null) {
+      if (context.mounted) showSnack(context, 'No diagnostic log is available yet');
+      return;
+    }
+    await SharePlus.instance.share(
+      ShareParams(files: [XFile(file.path)], text: 'redv diagnostics'),
+    );
   }
 
   Future<void> _about(BuildContext context) async {

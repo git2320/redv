@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
+import '../core/app_logger.dart';
 import '../core/config.dart';
 import '../core/utils.dart';
 import '../data/media_store.dart';
@@ -366,6 +367,7 @@ class DownloadService extends ChangeNotifier {
         clearError: true,
       ));
     } catch (e) {
+      AppLogger.log('download', '${item.url}: $e');
       final message = e is RedditException
           ? e.message
           : e is DioException && CancelToken.isCancel(e)

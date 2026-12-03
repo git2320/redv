@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import '../core/app_logger.dart';
 import '../data/settings.dart';
 import '../services/download_service.dart';
 import 'reddit_account.dart';
@@ -125,6 +126,7 @@ class SavedAutoSync extends ChangeNotifier with WidgetsBindingObserver {
       _lastQueued = report.queued;
       _lastSkipped = report.skipped;
     } catch (e) {
+      AppLogger.log('saved_auto', e.toString());
       _lastCheck = DateTime.now();
       _lastError = e.toString();
     } finally {

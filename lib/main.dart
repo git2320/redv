@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'app.dart';
+import 'core/app_logger.dart';
 import 'data/db.dart';
 import 'data/media_store.dart';
 import 'data/queue_store.dart';
@@ -19,6 +20,7 @@ import 'services/vault_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await AppLogger.init();
 
   final settings = Settings();
   await settings.load();
