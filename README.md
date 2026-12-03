@@ -34,6 +34,8 @@ available to everyone, and the full source is in this repository.
   images, and tap once for minimal controls.
 - Video controls include scrub-to-seek, double-tap left/right for 10 seconds
   back/forward, play/pause, mute, loop and 0.5×–2× speed.
+- A **System video surface** setting uses a SurfaceView by default to avoid
+  green/blurred frames on some Android skins; switch it off if needed.
 - Collections and tags for organizing media.
 - Multi-select actions: add to collection, tag, share, move to vault, trash.
 - Detail screen with metadata and tools, reachable from the viewer's info button.

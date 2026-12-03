@@ -9,6 +9,7 @@ import 'package:video_player/video_player.dart';
 
 import '../app.dart';
 import '../data/models.dart';
+import '../data/settings.dart';
 import '../services/vault_service.dart';
 import 'item_details.dart';
 
@@ -153,7 +154,11 @@ class _MediaViewerTileState extends State<MediaViewerTile> {
         path = file.path;
       }
       if (widget.item.kind == MediaKind.video) {
-        final controller = VideoPlayerController.file(File(path));
+        final useSurface = context.read<Settings>().useSurfaceView;
+        final controller = VideoPlayerController.file(
+          File(path),
+          viewType: useSurface ? VideoViewType.platformView : VideoViewType.textureView,
+        );
         await controller.initialize();
         await controller.setLooping(true);
         await controller.play();

@@ -73,6 +73,17 @@ class SettingsPage extends StatelessWidget {
             value: settings.highestQuality,
             onChanged: settings.setHighestQuality,
           ),
+          SwitchListTile(
+            secondary: const Icon(Icons.smart_display_outlined),
+            title: const Text('System video surface'),
+            subtitle: const Text(
+              'Fixes green or blurred video on some phones. Turn off if video '
+              'does not appear.',
+              style: TextStyle(fontSize: 12),
+            ),
+            value: settings.useSurfaceView,
+            onChanged: settings.setUseSurfaceView,
+          ),
           SectionHeader(l.t('settings_library')),
           SectionTile(
             icon: Icons.storage_rounded,
