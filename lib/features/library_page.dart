@@ -433,7 +433,7 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Future<void> _importMedia(BuildContext context) async {
-    final picked = await FilePicker.pickFiles(type: FileType.media, allowMultiple: true);
+    final picked = await FilePicker.pickFiles(type: FileType.media);
     if (picked.isEmpty || !context.mounted) return;
 
     final settings = context.read<Settings>();
@@ -446,12 +446,10 @@ class _LibraryPageState extends State<LibraryPage> {
       String sourcePath;
       if (source.path != null) {
         sourcePath = source.path!;
-      } else if (source.bytes != null) {
-        final temp = File(p.join(Directory.systemTemp.path, 'redv_import_${stamp}_${source.name}'));
-        await temp.writeAsBytes(source.bytes!);
-        sourcePath = temp.path;
       } else {
-        continue;
+        final temp = File(p.join(Directory.systemTemp.path, 'redv_import_${stamp}_${source.name}'));
+        await temp.writeAsBytes(await source.readAsBytes());
+        sourcePath = temp.path;
       }
 
       final ext = p.extension(source.name).toLowerCase();

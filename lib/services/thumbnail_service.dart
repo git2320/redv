@@ -4,7 +4,6 @@ import 'package:ffmpeg_kit_flutter_new_converter_gpl/ffmpeg_kit.dart';
 import 'package:ffmpeg_kit_flutter_new_converter_gpl/return_code.dart';
 import 'package:path/path.dart' as p;
 
-import '../core/utils.dart';
 import '../data/media_store.dart';
 import '../data/models.dart';
 import '../data/settings.dart';
