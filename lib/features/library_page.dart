@@ -1,7 +1,9 @@
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -11,6 +13,8 @@ import '../core/utils.dart';
 import '../data/media_store.dart';
 import '../data/models.dart';
 import '../data/settings.dart';
+import '../reddit/link_parser.dart';
+import '../services/thumbnail_service.dart';
 import '../services/vault_service.dart';
 import '../ui/common.dart';
 import 'duplicates_page.dart';
@@ -295,12 +299,15 @@ class _LibraryPageState extends State<LibraryPage> {
                       await _showTagFilter();
                     } else if (value == 'duplicates') {
                       await pushPage(context, const DuplicatesPage());
+                    } else if (value == 'import') {
+                      await _importMedia(context);
                     }
                   },
                   itemBuilder: (context) => const [
                     PopupMenuItem(value: 'sort', child: Text('Sort')),
                     PopupMenuItem(value: 'tags', child: Text('Tags')),
                     PopupMenuItem(value: 'duplicates', child: Text('Find duplicates')),
+                    PopupMenuItem(value: 'import', child: Text('Import media')),
                     PopupMenuItem(value: 'trash', child: Text('Trash')),
                   ],
                 ),
@@ -423,6 +430,70 @@ class _LibraryPageState extends State<LibraryPage> {
         ],
       ),
     );
+  }
+
+  Future<void> _importMedia(BuildContext context) async {
+    final picked = await FilePicker.pickFiles(type: FileType.media, allowMultiple: true);
+    if (picked.isEmpty || !context.mounted) return;
+
+    final settings = context.read<Settings>();
+    final store = context.read<MediaStore>();
+    await ensureDir(settings.downloadDir);
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    var added = 0;
+
+    for (final source in picked) {
+      String sourcePath;
+      if (source.path != null) {
+        sourcePath = source.path!;
+      } else if (source.bytes != null) {
+        final temp = File(p.join(Directory.systemTemp.path, 'redv_import_${stamp}_${source.name}'));
+        await temp.writeAsBytes(source.bytes!);
+        sourcePath = temp.path;
+      } else {
+        continue;
+      }
+
+      final ext = p.extension(source.name).toLowerCase();
+      final base = p.basenameWithoutExtension(source.name);
+      final target = uniquePath(
+        settings.downloadDir,
+        sanitizeFileName(base.isEmpty ? 'imported' : base, max: 60),
+        ext.isEmpty ? '.bin' : ext,
+      );
+      try {
+        await File(sourcePath).copy(target);
+      } catch (_) {
+        continue;
+      }
+
+      final url = 'file://$target';
+      final kind = LinkParser.isGifFile(url)
+          ? MediaKind.gif
+          : LinkParser.isImageFile(url)
+              ? MediaKind.image
+              : (ext == '.mp3' || ext == '.m4a' || ext == '.aac' || ext == '.wav' || ext == '.ogg' || ext == '.flac' || ext == '.opus')
+                  ? MediaKind.audio
+                  : MediaKind.video;
+      final file = File(target);
+      String? thumb;
+      if (kind == MediaKind.video || kind == MediaKind.gif) {
+        thumb = await makeThumbnail(target, stamp + added, settings.downloadDir);
+      }
+      await store.add(MediaItem(
+        path: target,
+        thumbPath: thumb,
+        title: base.isEmpty ? 'Imported' : base,
+        kind: kind,
+        sizeBytes: await file.length(),
+        createdAt: stamp + added,
+      ));
+      added++;
+    }
+
+    if (context.mounted) {
+      showSnack(context, added == 0 ? 'Nothing was imported' : 'Imported $added item(s)');
+    }
   }
 
   Future<void> _showAdvancedFilters() async {
