@@ -12,11 +12,11 @@ import '../core/theme.dart';
 import '../core/utils.dart';
 import '../data/media_store.dart';
 import '../data/settings.dart';
+import '../reddit/reddit_account.dart';
 import '../services/backup_service.dart';
-import '../services/pro_service.dart';
 import '../ui/common.dart';
 import 'library_page.dart';
-import 'paywall_page.dart';
+import 'reddit_account_page.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
@@ -26,7 +26,7 @@ class SettingsPage extends StatelessWidget {
     final l = L10n.of(context);
     final settings = context.watch<Settings>();
     final store = context.watch<MediaStore>();
-    final pro = context.watch<ProService>();
+    final account = context.watch<RedditAccount>();
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -34,39 +34,6 @@ class SettingsPage extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.only(bottom: 40),
         children: [
-          if (!pro.isPro)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-              child: Card(
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  onTap: () => pushPage(context, const PaywallPage()),
-                  child: Container(
-                    decoration: const BoxDecoration(
-                      gradient: LinearGradient(colors: [AppTheme.brandDeep, AppTheme.brand]),
-                    ),
-                    padding: const EdgeInsets.all(18),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.workspace_premium_rounded, color: Colors.white, size: 30),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(l.t('pro'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 16)),
-                              const SizedBox(height: 3),
-                              Text(l.t('free_limit_note'), style: const TextStyle(color: Colors.white70, fontSize: 12)),
-                            ],
-                          ),
-                        ),
-                        const Icon(Icons.chevron_right_rounded, color: Colors.white),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
           SectionHeader(l.t('settings_appearance')),
           SectionTile(
             icon: Icons.palette_outlined,
@@ -117,20 +84,24 @@ class SettingsPage extends StatelessWidget {
             subtitle: '${store.trashed.length} items',
             onTap: () => pushPage(context, const TrashPage()),
           ),
+          SectionHeader('Reddit account'),
+          SectionTile(
+            icon: Icons.reddit_rounded,
+            title: 'Reddit account',
+            subtitle: account.connected
+                ? (account.username == null || account.username!.isEmpty
+                    ? 'Connected'
+                    : 'u/${account.username}')
+                : 'Connect to fetch your saved posts',
+            onTap: () => pushPage(context, const RedditAccountPage()),
+          ),
           SectionHeader(l.t('settings_backup')),
           SwitchListTile(
             secondary: const Icon(Icons.cloud_upload_outlined),
             title: Text(l.t('auto_backup')),
             subtitle: Text(l.t('auto_backup_sub'), style: const TextStyle(fontSize: 12)),
             value: settings.autoBackup,
-            onChanged: (value) {
-              if (value && !pro.isPro) {
-                showSnack(context, 'Backup is a Pro feature');
-                pushPage(context, const PaywallPage());
-                return;
-              }
-              settings.setAutoBackup(value);
-            },
+            onChanged: settings.setAutoBackup,
           ),
           SectionTile(
             icon: Icons.save_alt_rounded,
@@ -168,19 +139,6 @@ class SettingsPage extends StatelessWidget {
               applicationVersion: AppConfig.version,
             ),
           ),
-          if (pro.isPro)
-            SectionTile(
-              icon: Icons.workspace_premium_outlined,
-              title: 'redv Pro active',
-              subtitle: pro.billingConfigured ? 'Manage in Google Play' : 'Local test unlock',
-              trailing: TextButton(
-                onPressed: () async {
-                  await pro.revokeLocal();
-                  if (context.mounted) showSnack(context, 'Pro removed (test build)');
-                },
-                child: const Text('Turn off'),
-              ),
-            ),
           const SizedBox(height: 24),
           Center(
             child: Text(

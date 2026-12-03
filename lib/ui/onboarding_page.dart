@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../core/l10n.dart';
 import '../data/settings.dart';
 import '../ui/shell.dart';
 import '../core/theme.dart';
@@ -25,7 +24,6 @@ class _OnboardingPageState extends State<OnboardingPage> {
 
   @override
   Widget build(BuildContext context) {
-    final l = L10n.of(context);
     final theme = Theme.of(context);
     return Scaffold(
       body: SafeArea(
@@ -51,7 +49,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
               ),
               const SizedBox(height: 8),
               Text(
-                l.t('pro_sub'),
+                'Your Reddit media library — free and open source.',
                 style: theme.textTheme.titleMedium?.copyWith(
                   color: theme.colorScheme.onSurface.withValues(alpha: 0.65),
                   height: 1.35,
@@ -61,7 +59,8 @@ class _OnboardingPageState extends State<OnboardingPage> {
               _bullet(Icons.download_rounded, 'Save Reddit video, images and galleries'),
               _bullet(Icons.lock_rounded, 'Private, encrypted vault with a decoy PIN'),
               _bullet(Icons.build_circle_outlined, 'MP3, trim, compress and convert tools'),
-              _bullet(Icons.cloud_outlined, 'Backups you own, on your own Drive'),
+              _bullet(Icons.reddit_rounded, 'Connect Reddit and fetch all saved posts'),
+              _bullet(Icons.cloud_outlined, 'Local backups you own and control'),
               const Spacer(),
               SizedBox(
                 width: double.infinity,

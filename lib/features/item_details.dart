@@ -90,20 +90,29 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
     final store = context.read<MediaStore>();
     final settings = context.read<Settings>();
     try {
+      final MediaItem next;
       if (_item.vaulted) {
-        final freed = await vault.decryptFromVault(_item, settings.downloadDir);
-        await store.update(freed);
-        setState(() => _item = freed);
-        showSnack(context, 'Removed from Vault');
+        next = await vault.decryptFromVault(_item, settings.downloadDir);
+        await store.update(next);
       } else {
         if (!vault.hasPin) {
           showSnack(context, 'Set a Vault PIN first, in the Vault tab.');
           return;
         }
-        final secured = await vault.encryptIntoVault(_item);
-        await store.update(secured);
-        setState(() => _item = secured);
-        showSnack(context, 'Moved to Vault');
+        next = await vault.encryptIntoVault(_item);
+        await store.update(next);
+      }
+      if (!mounted) return;
+      await _controller?.dispose();
+      _controller = null;
+      _playPath = null;
+      setState(() {
+        _item = next;
+        _ready = false;
+      });
+      await _prepare();
+      if (mounted) {
+        showSnack(context, _item.vaulted ? 'Moved to Vault' : 'Removed from Vault');
       }
     } catch (e) {
       showSnack(context, 'Could not change vault state');

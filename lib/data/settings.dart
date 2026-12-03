@@ -19,7 +19,6 @@ class Settings extends ChangeNotifier {
   bool _highestQuality = true;
   bool _autoBackup = false;
   bool _onboarded = false;
-  bool _pro = false;
   String _sort = 'newest';
   bool _breakInCapture = false;
 
@@ -30,7 +29,6 @@ class Settings extends ChangeNotifier {
   bool get highestQuality => _highestQuality;
   bool get autoBackup => _autoBackup;
   bool get onboarded => _onboarded;
-  bool get pro => _pro;
   String get sort => _sort;
   bool get breakInCapture => _breakInCapture;
 
@@ -48,7 +46,6 @@ class Settings extends ChangeNotifier {
     _highestQuality = p.getBool('highestQuality') ?? true;
     _autoBackup = p.getBool('autoBackup') ?? false;
     _onboarded = p.getBool('onboarded') ?? false;
-    _pro = p.getBool('pro') ?? false;
     _sort = p.getString('sort') ?? 'newest';
     _breakInCapture = p.getBool('breakInCapture') ?? false;
 
@@ -114,12 +111,6 @@ class Settings extends ChangeNotifier {
     _onboarded = value;
     notifyListeners();
     await _prefs?.setBool('onboarded', value);
-  }
-
-  Future<void> setPro(bool value) async {
-    _pro = value;
-    notifyListeners();
-    await _prefs?.setBool('pro', value);
   }
 
   Future<void> setSort(String value) async {

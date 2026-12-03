@@ -2,12 +2,13 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
-import 'package:ffmpeg_kit_flutter_new/ffmpeg_kit.dart';
-import 'package:ffmpeg_kit_flutter_new/return_code.dart';
+import 'package:ffmpeg_kit_flutter_new_converter_gpl/ffmpeg_kit.dart';
+import 'package:ffmpeg_kit_flutter_new_converter_gpl/return_code.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
+import '../core/config.dart';
 import '../core/utils.dart';
 import '../data/media_store.dart';
 import '../data/models.dart';
@@ -26,7 +27,7 @@ class DownloadService extends ChangeNotifier {
     required this.reddit,
   }) {
     _dio = Dio(BaseOptions(
-      headers: {'User-Agent': 'Mozilla/5.0 (Linux; Android 13) redv/1.0'},
+      headers: {'User-Agent': AppConfig.userAgent},
       connectTimeout: const Duration(seconds: 20),
       receiveTimeout: const Duration(minutes: 10),
       followRedirects: true,
@@ -46,12 +47,19 @@ class DownloadService extends ChangeNotifier {
 
   bool get isBusy => _runningIds.isNotEmpty || _pumping;
 
-  Future<void> enqueue(String input, {String? title}) async {
-    final url = LinkParser.extractUrl(input) ?? input.trim();
-    await queue.add(url, title ?? 'Queued download');
+  /// Queues every link found in [input]. Returns how many were queued.
+  Future<int> enqueue(String input, {String? title}) async {
+    final urls = LinkParser.extractUrls(input);
+    final candidates = urls.isEmpty ? [input.trim()] : urls;
+    var queued = 0;
+    for (final url in candidates) {
+      if (url.isEmpty) continue;
+      await queue.add(url, title ?? 'Queued download');
+      queued++;
+    }
     notifyListeners();
     unawaited(pump());
-    return;
+    return queued;
   }
 
   Future<void> retry(QueueItem item) async {
@@ -72,7 +80,7 @@ class DownloadService extends ChangeNotifier {
     notifyListeners();
     try {
       while (true) {
-        final limit = settings.pro ? 3 : 1;
+        const limit = 3;
         final pending = queue.items.where((e) => e.status == QueueStatus.queued).toList();
         final running = _runningIds.length;
         if (pending.isEmpty) {
@@ -131,11 +139,15 @@ class DownloadService extends ChangeNotifier {
       }
 
       final resolved = await reddit.resolve(item.url);
+      final displayTitle = (item.title.trim().isEmpty || item.title == 'Queued download')
+          ? resolved.title
+          : item.title;
+      current = current.copyWith(title: displayTitle);
       await ensureDir(settings.downloadDir);
 
       final stamp = DateTime.now().millisecondsSinceEpoch;
       final baseName = sanitizeFileName(
-        resolved.title.isEmpty ? 'redv' : resolved.title,
+        displayTitle.isEmpty ? 'redv' : displayTitle,
         max: 60,
       );
 
@@ -159,7 +171,7 @@ class DownloadService extends ChangeNotifier {
           await library.add(MediaItem(
             path: target,
             thumbPath: target,
-            title: resolved.images.length > 1 ? '${resolved.title} ($index)' : resolved.title,
+            title: resolved.images.length > 1 ? '$displayTitle ($index)' : displayTitle,
             subreddit: resolved.subreddit,
             author: resolved.author,
             sourceUrl: item.url,
@@ -188,7 +200,8 @@ class DownloadService extends ChangeNotifier {
       tempFiles.add(File(tempVideo));
       if (tempAudio != null) tempFiles.add(File(tempAudio));
 
-      await queue.update(current.copyWith(status: QueueStatus.downloading, title: resolved.title, progress: 0.05));
+      current = current.copyWith(title: displayTitle);
+      await queue.update(current.copyWith(status: QueueStatus.downloading, progress: 0.05));
       await _dio.download(
         videoUrl,
         tempVideo,
@@ -246,7 +259,7 @@ class DownloadService extends ChangeNotifier {
       await library.add(MediaItem(
         path: target,
         thumbPath: thumb,
-        title: resolved.title,
+        title: displayTitle,
         subreddit: resolved.subreddit,
         author: resolved.author,
         sourceUrl: item.url,
@@ -261,7 +274,7 @@ class DownloadService extends ChangeNotifier {
       await queue.update(current.copyWith(
         status: QueueStatus.done,
         progress: 1,
-        title: resolved.title,
+        title: displayTitle,
         clearError: true,
       ));
     } catch (e) {
@@ -286,7 +299,7 @@ class DownloadService extends ChangeNotifier {
 
   Map<String, String> _headersFor(String url) {
     if (LinkParser.isRedditHost(url) || LinkParser.isVreddit(url)) {
-      return {'User-Agent': 'Mozilla/5.0 (Linux; Android 13) redv/1.0'};
+      return {'User-Agent': AppConfig.userAgent};
     }
     return const {};
   }

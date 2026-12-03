@@ -1,0 +1,87 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:redv/data/models.dart';
+
+void main() {
+  test('MediaItem survives a database round-trip', () {
+    final item = MediaItem(
+      id: 7,
+      path: '/data/media/clip.mp4',
+      thumbPath: '/data/media/clip.jpg',
+      title: 'A clip',
+      subreddit: 'aww',
+      author: 'someone',
+      sourceUrl: 'https://reddit.com/r/aww/comments/abc',
+      kind: MediaKind.video,
+      sizeBytes: 1234,
+      durationMs: 65000,
+      width: 1080,
+      height: 1920,
+      createdAt: 1700000000000,
+      collectionId: 2,
+      tags: 'cats, funny',
+      vaulted: true,
+    );
+
+    final restored = MediaItem.fromMap(item.toMap());
+    expect(restored.id, 7);
+    expect(restored.path, item.path);
+    expect(restored.title, item.title);
+    expect(restored.kind, MediaKind.video);
+    expect(restored.sizeBytes, 1234);
+    expect(restored.durationMs, 65000);
+    expect(restored.collectionId, 2);
+    expect(restored.vaulted, isTrue);
+    expect(restored.tagList, ['cats', 'funny']);
+    expect(restored.isTrashed, isFalse);
+  });
+
+  test('tagList trims blanks and duplicates spacing', () {
+    const item = MediaItem(
+      path: '/x.mp4',
+      title: 'x',
+      kind: MediaKind.video,
+      createdAt: 0,
+      tags: ' one ,, two ',
+    );
+    expect(item.tagList, ['one', 'two']);
+  });
+
+  test('copyWith can clear optional fields', () {
+    final item = MediaItem(
+      path: '/x.mp4',
+      title: 'x',
+      kind: MediaKind.video,
+      createdAt: 0,
+      collectionId: 3,
+      deletedAt: 10,
+    );
+    final cleared = item.copyWith(clearCollection: true, clearDeletedAt: true);
+    expect(cleared.collectionId, isNull);
+    expect(cleared.deletedAt, isNull);
+    expect(cleared.isTrashed, isFalse);
+  });
+
+  test('QueueItem round-trip and status helpers', () {
+    const queued = QueueItem(
+      id: 1,
+      url: 'https://example.com/a.mp4',
+      title: 'a',
+      createdAt: 5,
+    );
+    final restored = QueueItem.fromMap(queued.toMap());
+    expect(restored.status, QueueStatus.queued);
+    expect(restored.isActive, isTrue);
+    expect(restored.progress, 0);
+
+    final failed = restored.copyWith(status: QueueStatus.failed, error: 'boom');
+    expect(failed.isActive, isFalse);
+    expect(failed.error, 'boom');
+    expect(failed.copyWith(clearError: true).error, isNull);
+  });
+
+  test('unknown enum values fall back safely', () {
+    expect(mediaKindFromDb('nope'), MediaKind.video);
+    expect(mediaKindFromDb(null), MediaKind.video);
+    expect(queueStatusFromDb('nope'), QueueStatus.queued);
+  });
+}

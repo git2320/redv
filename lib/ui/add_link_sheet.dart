@@ -56,11 +56,12 @@ class _AddLinkFormState extends State<_AddLinkForm> {
       return;
     }
     setState(() => _busy = true);
-    await context.read<DownloadService>().enqueue(text);
+    final count = await context.read<DownloadService>().enqueue(text);
     if (!mounted) return;
     setState(() => _busy = false);
     Navigator.of(context).pop();
-    showSnack(widget.parentContext, l.t('download_started'));
+    final message = count <= 1 ? l.t('download_started') : '$count links added to the queue';
+    showSnack(widget.parentContext, message);
   }
 
   @override

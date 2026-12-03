@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import '../core/config.dart';
 import '../data/models.dart';
 import 'link_parser.dart';
+import 'reddit_account.dart';
 
 class RedditException implements Exception {
   RedditException(this.message, {this.code});
@@ -46,7 +47,7 @@ class ResolvedMedia {
 }
 
 class RedditClient {
-  RedditClient() {
+  RedditClient({this.account}) {
     _dio = Dio(BaseOptions(
       connectTimeout: const Duration(seconds: 20),
       receiveTimeout: const Duration(minutes: 5),
@@ -57,8 +58,20 @@ class RedditClient {
         'Accept': 'application/json, text/plain, */*',
       },
     ));
+    _dio.interceptors.add(InterceptorsWrapper(
+      onRequest: (options, handler) {
+        final cookie = account?.cookie;
+        if (cookie != null &&
+            cookie.isNotEmpty &&
+            LinkParser.isRedditHost(options.uri.toString())) {
+          options.headers['Cookie'] = cookie;
+        }
+        handler.next(options);
+      },
+    ));
   }
 
+  final RedditAccount? account;
   late final Dio _dio;
 
   Future<ResolvedMedia> resolve(String rawInput) async {
@@ -80,6 +93,11 @@ class RedditClient {
     if (LinkParser.isVreddit(url)) {
       return _resolveVredditPage(url);
     }
+    if (LinkParser.isRedditHost(url)) {
+      throw RedditException(
+        'That Reddit link is not a post. Paste a post link or a direct media link.',
+      );
+    }
     // Unknown host: try as a direct file, then give up with a clear message.
     return _direct(url);
   }
@@ -87,8 +105,15 @@ class RedditClient {
   String _normalizePostUrl(String url) {
     final uri = Uri.tryParse(url);
     if (uri == null) return url;
-    var host = uri.host;
-    if (host == 'redd.it' || host.endsWith('.redd.it')) host = 'www.reddit.com';
+    final host = uri.host.toLowerCase();
+    final segments = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+    // Short links and gallery URLs both carry the post id.
+    if (host == 'redd.it' && segments.isNotEmpty) {
+      return 'https://www.reddit.com/comments/${segments.first}';
+    }
+    if (segments.length >= 2 && segments.first == 'gallery') {
+      return 'https://www.reddit.com/comments/${segments[1]}';
+    }
     var path = uri.path;
     while (path.endsWith('/')) {
       path = path.substring(0, path.length - 1);
@@ -127,8 +152,8 @@ class RedditClient {
       final status = e.response?.statusCode;
       if (status == 403 || status == 401 || status == 429) {
         throw RedditException(
-          'Reddit refused this request. Paste a direct media link instead, '
-          'or configure a Reddit client id for OAuth.',
+          'Reddit refused this request. Connect Reddit in Settings, or paste a '
+          'direct media link instead.',
           code: status,
         );
       }
@@ -313,8 +338,23 @@ class RedditClient {
             ?.trim();
         if (baseUrl == null) continue;
         final resolved = base.resolve(_unescape(baseUrl)).toString();
-        final isAudio = mime.startsWith('audio') || codecs.contains('mp4a') || codecs.contains('opus');
-        final isVideo = mime.startsWith('video') || codecs.contains('avc') || codecs.contains('hev') || codecs.contains('vp9');
+        final hasDimensions = RegExp(r'(height|width)="').hasMatch(attrs);
+        final hasAudioChannels = RegExp(r'<AudioChannelConfiguration', caseSensitive: false).hasMatch(body);
+        final isAudio = mime.startsWith('audio') ||
+            hasAudioChannels ||
+            codecs.contains('mp4a') ||
+            codecs.contains('opus') ||
+            codecs.contains('ac-3') ||
+            codecs.contains('ec-3');
+        final isVideo = !isAudio &&
+            (mime.startsWith('video') ||
+                hasDimensions ||
+                codecs.contains('avc') ||
+                codecs.contains('hvc') ||
+                codecs.contains('hev') ||
+                codecs.contains('vp9') ||
+                codecs.contains('vp09') ||
+                codecs.contains('av01'));
         if (isAudio) {
           if (highest ? bandwidth > bestAudio : (bestAudio == -1 || bandwidth < bestAudio)) {
             bestAudio = bandwidth;

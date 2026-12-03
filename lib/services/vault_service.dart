@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
@@ -158,23 +159,56 @@ class VaultService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Plaintext chunk size. Files are sealed one chunk at a time so that a
+  /// multi-gigabyte video never has to fit in memory.
+  static const _chunkSize = 2 * 1024 * 1024;
+
   Future<MediaItem> encryptIntoVault(MediaItem item) async {
-    final encrypter = _encrypter!;
+    final encrypter = _encrypter;
+    if (encrypter == null) throw Exception('Vault is not ready');
     final source = File(item.path);
     if (!await source.exists()) throw Exception('File is missing');
     final idPart = item.id ?? DateTime.now().microsecondsSinceEpoch;
     final ext = p.extension(item.path);
     final blobPath = p.join(_vaultDir!, '$idPart$ext.rvlt');
 
-    final bytes = await source.readAsBytes();
-    final iv = enc.IV.fromSecureRandom(12);
-    final encrypted = encrypter.encryptBytes(bytes, iv: iv);
+    final raf = await source.open();
     final sink = File(blobPath).openWrite();
-    sink.add(utf8.encode('RVL1'));
-    sink.add([iv.bytes.length]);
-    sink.add(iv.bytes);
-    sink.add(encrypted.bytes);
-    await sink.close();
+    var ok = false;
+    try {
+      sink.add(utf8.encode('RVL2'));
+      final total = await raf.length();
+      var offset = 0;
+      while (offset < total) {
+        final take = math.min(_chunkSize, total - offset);
+        final chunk = await raf.read(take);
+        if (chunk.isEmpty) break;
+        final iv = enc.IV.fromSecureRandom(12);
+        final sealed = encrypter.encryptBytes(chunk, iv: iv);
+        final payload = Uint8List(12 + sealed.bytes.length)
+          ..setRange(0, 12, iv.bytes)
+          ..setRange(12, 12 + sealed.bytes.length, sealed.bytes);
+        final header = Uint8List(4);
+        ByteData.sublistView(header).setUint32(0, payload.length);
+        sink.add(header);
+        sink.add(payload);
+        offset += take;
+      }
+      await sink.flush();
+      ok = true;
+    } finally {
+      try {
+        await raf.close();
+      } catch (_) {}
+      try {
+        await sink.close();
+      } catch (_) {}
+      if (!ok) {
+        try {
+          if (await File(blobPath).exists()) await File(blobPath).delete();
+        } catch (_) {}
+      }
+    }
 
     String? thumb;
     final oldThumb = item.thumbPath;
@@ -190,17 +224,60 @@ class VaultService extends ChangeNotifier {
     return item.copyWith(path: blobPath, thumbPath: thumb, vaulted: true);
   }
 
-  Future<MediaItem> decryptFromVault(MediaItem item, String targetDir) async {
-    final encrypter = _encrypter!;
-    final blob = await File(item.path).readAsBytes();
-    if (blob.length < 8 || String.fromCharCodes(blob.sublist(0, 4)) != 'RVL1') {
-      throw Exception('Not a vault blob (bad magic)');
+  /// Streams a sealed blob back to [out], chunk by chunk.
+  ///
+  /// Supports the current `RVL2` chunked format and the original single-shot
+  /// `RVL1` format so older vault entries keep opening.
+  Future<void> _decryptToFile(File blob, File out) async {
+    final encrypter = _encrypter;
+    if (encrypter == null) throw Exception('Vault is not ready');
+    final raf = await blob.open();
+    final sink = out.openWrite();
+    var ok = false;
+    try {
+      final magicBytes = await raf.read(4);
+      final magic = magicBytes.length == 4 ? String.fromCharCodes(magicBytes) : '';
+      if (magic == 'RVL2') {
+        while (true) {
+          final header = await raf.read(4);
+          if (header.isEmpty) break;
+          if (header.length < 4) throw Exception('Truncated vault chunk');
+          final len = ByteData.sublistView(header).getUint32(0);
+          if (len < 28) throw Exception('Invalid vault chunk');
+          final payload = await raf.read(len);
+          if (payload.length != len) throw Exception('Truncated vault chunk');
+          final iv = enc.IV(Uint8List.fromList(payload.sublist(0, 12)));
+          final cipher = payload.sublist(12);
+          sink.add(encrypter.decryptBytes(enc.Encrypted(Uint8List.fromList(cipher)), iv: iv));
+        }
+      } else if (magic == 'RVL1') {
+        final rest = await raf.read((await raf.length()) - 4);
+        if (rest.length < 5) throw Exception('Not a vault blob (bad magic)');
+        final ivLen = rest[0];
+        final iv = enc.IV(Uint8List.fromList(rest.sublist(1, 1 + ivLen)));
+        final cipher = rest.sublist(1 + ivLen);
+        sink.add(encrypter.decryptBytes(enc.Encrypted(Uint8List.fromList(cipher)), iv: iv));
+      } else {
+        throw Exception('Not a vault blob (bad magic)');
+      }
+      await sink.flush();
+      ok = true;
+    } finally {
+      try {
+        await raf.close();
+      } catch (_) {}
+      try {
+        await sink.close();
+      } catch (_) {}
+      if (!ok) {
+        try {
+          if (await out.exists()) await out.delete();
+        } catch (_) {}
+      }
     }
-    final ivLen = blob[4];
-    final iv = enc.IV(Uint8List.fromList(blob.sublist(5, 5 + ivLen)));
-    final cipher = blob.sublist(5 + ivLen);
-    final clear = encrypter.decryptBytes(enc.Encrypted(Uint8List.fromList(cipher)), iv: iv);
+  }
 
+  Future<MediaItem> decryptFromVault(MediaItem item, String targetDir) async {
     final stem = p.basenameWithoutExtension(item.path);
     var ext = p.extension(stem);
     if (ext.isEmpty) {
@@ -213,7 +290,7 @@ class VaultService extends ChangeNotifier {
     }
     final baseName = ext.isEmpty ? stem : p.basenameWithoutExtension(stem);
     final target = uniquePath(targetDir, baseName, ext);
-    await File(target).writeAsBytes(clear, flush: true);
+    await _decryptToFile(File(item.path), File(target));
     return item.copyWith(path: target, vaulted: false);
   }
 
@@ -224,12 +301,7 @@ class VaultService extends ChangeNotifier {
     final out = p.join(cache.path, p.basenameWithoutExtension(item.path));
     final existing = File(out);
     if (await existing.exists() && await existing.length() > 0) return existing;
-    final encrypter = _encrypter!;
-    final blob = await File(item.path).readAsBytes();
-    final ivLen = blob[4];
-    final iv = enc.IV(Uint8List.fromList(blob.sublist(5, 5 + ivLen)));
-    final clear = encrypter.decryptBytes(enc.Encrypted(Uint8List.fromList(blob.sublist(5 + ivLen))), iv: iv);
-    await existing.writeAsBytes(clear, flush: true);
+    await _decryptToFile(File(item.path), existing);
     return existing;
   }
 

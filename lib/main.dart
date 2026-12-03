@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -6,10 +8,10 @@ import 'data/db.dart';
 import 'data/media_store.dart';
 import 'data/queue_store.dart';
 import 'data/settings.dart';
+import 'reddit/reddit_account.dart';
 import 'reddit/reddit_client.dart';
 import 'services/backup_service.dart';
 import 'services/download_service.dart';
-import 'services/pro_service.dart';
 import 'services/tools_service.dart';
 import 'services/vault_service.dart';
 
@@ -25,7 +27,9 @@ Future<void> main() async {
   final queue = QueueStore(db);
   await queue.load();
 
-  final reddit = RedditClient();
+  final account = RedditAccount();
+  await account.load();
+  final reddit = RedditClient(account: account);
   final downloads = DownloadService(
     queue: queue,
     library: media,
@@ -36,7 +40,6 @@ Future<void> main() async {
   await vault.init();
   final tools = ToolsService(settings);
   final backup = BackupService(settings: settings, library: media);
-  final pro = ProService(settings);
 
   runApp(
     MultiProvider(
@@ -48,12 +51,26 @@ Future<void> main() async {
         ChangeNotifierProvider.value(value: vault),
         Provider.value(value: tools),
         Provider.value(value: backup),
-        ChangeNotifierProvider.value(value: pro),
+        ChangeNotifierProvider.value(value: account),
         Provider.value(value: reddit),
       ],
       child: const RedvApp(),
     ),
   );
+
+  // Auto-backup: debounce library changes, then write a local backup.
+  Timer? autoBackupTimer;
+  media.addListener(() {
+    if (!settings.autoBackup) return;
+    autoBackupTimer?.cancel();
+    autoBackupTimer = Timer(const Duration(seconds: 45), () async {
+      try {
+        await backup.autoBackup();
+      } catch (_) {
+        // Backups must never break downloads.
+      }
+    });
+  });
 
   // Resume anything left queued from a previous session.
   await downloads.pump();

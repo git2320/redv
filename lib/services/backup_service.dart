@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:archive/archive_io.dart';
 import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 
 import '../core/utils.dart';
 import '../data/media_store.dart';
@@ -60,6 +61,26 @@ class BackupService {
     } catch (_) {}
     onProgress?.call(1);
     return File(outPath);
+  }
+
+  /// Writes a backup to the app's private storage and keeps the newest three.
+  Future<File> autoBackup() async {
+    final support = await getApplicationSupportDirectory();
+    final dir = Directory(p.join(support.path, 'backups'));
+    if (!await dir.exists()) await dir.create(recursive: true);
+    final file = await backupTo(dir.path);
+    final backups = dir
+        .listSync()
+        .whereType<File>()
+        .where((f) => p.basename(f.path).startsWith('redv_backup_'))
+        .toList()
+      ..sort((a, b) => b.path.compareTo(a.path));
+    for (final old in backups.skip(3)) {
+      try {
+        await old.delete();
+      } catch (_) {}
+    }
+    return file;
   }
 
   /// Imports media and metadata from a redv backup zip into the library.

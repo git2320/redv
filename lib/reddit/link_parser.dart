@@ -12,9 +12,19 @@ class LinkParser {
 
   /// Pulls the first http(s) URL out of pasted text.
   static String? extractUrl(String text) {
-    final match = _urlPattern.firstMatch(text.trim());
-    if (match == null) return null;
-    return match.group(0)!.replaceAll(RegExp(r'[)\].,;]+$'), '');
+    final urls = extractUrls(text);
+    return urls.isEmpty ? null : urls.first;
+  }
+
+  /// Pulls every distinct http(s) URL out of pasted text, in order.
+  static List<String> extractUrls(String text) {
+    final seen = <String>{};
+    final urls = <String>[];
+    for (final match in _urlPattern.allMatches(text.trim())) {
+      final url = match.group(0)!.replaceAll(RegExp(r'[)\].,;]+$'), '');
+      if (url.length > 8 && seen.add(url)) urls.add(url);
+    }
+    return urls;
   }
 
   static bool isRedditHost(String url) {
@@ -29,8 +39,20 @@ class LinkParser {
     if (!isRedditHost(url)) return false;
     final uri = Uri.tryParse(url);
     if (uri == null) return false;
-    return uri.pathSegments.contains('comments') ||
-        uri.host.endsWith('redd.it') ||
+    final host = uri.host.toLowerCase();
+    // Media CDNs are direct files, not post pages.
+    if (host == 'i.redd.it' ||
+        host == 'v.redd.it' ||
+        host == 'preview.redd.it' ||
+        host == 'external-preview.redd.it' ||
+        host.endsWith('.redd.it')) {
+      return false;
+    }
+    // redd.it/<id> is a post short link.
+    if (host == 'redd.it') return true;
+    final segments = uri.pathSegments;
+    return segments.contains('comments') ||
+        segments.contains('gallery') ||
         uri.path.toLowerCase().contains('/s/');
   }
 

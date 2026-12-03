@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../app.dart';
 import '../core/l10n.dart';
 import '../data/queue_store.dart';
+import '../services/download_service.dart';
 import '../features/library_page.dart';
 import '../features/queue_page.dart';
 import '../features/settings_page.dart';
@@ -17,8 +20,50 @@ class Shell extends StatefulWidget {
   State<Shell> createState() => _ShellState();
 }
 
-class _ShellState extends State<Shell> {
+class _ShellState extends State<Shell> with WidgetsBindingObserver {
   int _index = 0;
+  static const _intents = MethodChannel('com.redv/intents');
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _intents.setMethodCallHandler((call) async {
+      if (call.method == 'newLink' && call.arguments is String) {
+        await _enqueueLink(call.arguments as String);
+      }
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkIncomingIntent());
+  }
+
+  @override
+  void dispose() {
+    _intents.setMethodCallHandler(null);
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _checkIncomingIntent();
+  }
+
+  Future<void> _checkIncomingIntent() async {
+    try {
+      final link = await _intents.invokeMethod<String>('getPendingLink');
+      if (link == null || link.trim().isEmpty || !mounted) return;
+      await _enqueueLink(link);
+    } catch (_) {
+      // No native intent handler (desktop/web) — nothing to do.
+    }
+  }
+
+  Future<void> _enqueueLink(String link) async {
+    if (!mounted) return;
+    final count = await context.read<DownloadService>().enqueue(link);
+    if (!mounted) return;
+    showSnack(context, count <= 1 ? 'Added to queue' : '$count links added to queue');
+  }
 
   static const _pages = [
     LibraryPage(),

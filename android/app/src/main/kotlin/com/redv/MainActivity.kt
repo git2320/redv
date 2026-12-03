@@ -1,6 +1,7 @@
 package com.redv
 
 import android.content.Context
+import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import io.flutter.embedding.android.FlutterActivity
@@ -8,17 +9,55 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
-    private val channelName = "com.redv/network"
+    private val networkChannel = "com.redv/network"
+    private val intentChannel = "com.redv/intents"
+    private var pendingLink: String? = null
+    private var intentChannelRef: MethodChannel? = null
+
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        pendingLink = extractLink(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val link = extractLink(intent)
+        pendingLink = link
+        if (link != null) intentChannelRef?.invokeMethod("newLink", link)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, networkChannel)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "isMetered" -> result.success(isMetered())
                     else -> result.notImplemented()
                 }
             }
+
+        val intents = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, intentChannel)
+        intentChannelRef = intents
+        intents.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getPendingLink" -> {
+                        result.success(pendingLink)
+                        pendingLink = null
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    private fun extractLink(intent: Intent?): String? {
+        if (intent == null) return null
+        return when (intent.action) {
+            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
+            Intent.ACTION_VIEW -> intent.dataString
+            else -> null
+        }
     }
 
     private fun isMetered(): Boolean {

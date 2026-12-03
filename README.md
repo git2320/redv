@@ -1,69 +1,103 @@
 # redv
 
-A from-scratch Flutter reimplementation of a Reddit media library app — rebuilt as
-**redv** (`com.redv`) for Android.
+**redv** is a free, open-source Reddit media library for Android. Save videos,
+images and galleries from Reddit posts and direct media links, organize them in a
+searchable library, protect private files in an encrypted vault, and edit them
+with built-in FFmpeg tools.
 
-Save video, images and galleries from Reddit links and direct media URLs, keep
-them in a searchable library with collections and tags, hide private files in an
-encrypted vault, and convert them with built-in FFmpeg tools. Everything stays
-on the device unless you export it yourself.
+There are no subscriptions, paywalls, ads or locked features. Everything is
+available to everyone, and the full source is in this repository.
 
-> redv is an independent project. It is not affiliated with Reddit, and it does
-> not ship any code or assets from the original app.
+## Features
 
-## Status
+### Capture and download
 
-The app builds and runs; the core flows are implemented end to end. Features
-that need third-party credentials are scaffolded behind explicit switches (see
-[Configuration](#configuration)) and listed under [Known gaps](#known-gaps).
+- Paste one link or a whole list of links; every URL is queued.
+- Share a link to redv from any app, or open Reddit/media links directly.
+- Resolve Reddit posts, galleries, `i.redd.it` images and `v.redd.it` videos.
+- Download direct media: MP4, WebM, MOV, MKV, JPG, PNG, WebP, GIF, MP3, M4A,
+  AAC and WAV.
+- Mux Reddit DASH video and audio into a single MP4 with FFmpeg.
+- Three downloads run in parallel, with live progress, cancel and retry.
+- Choose the highest available quality or the smallest file.
 
-| Area | State |
-| --- | --- |
-| Link capture (paste / share sheet / FAB) | Working |
-| Direct media URLs (mp4, webm, jpg, png, gif, mp3…) | Working |
-| Reddit post resolution (gallery, `i.redd.it`, `v.redd.it`) | Working while Reddit serves the public JSON; graceful error when it refuses |
-| DASH video + audio download and mux | Working |
-| Download queue, progress, cancel, retry | Working |
-| Free: 1 parallel download · Pro: 3 | Working |
-| Library grid, search, sort, filters | Working |
-| Collections and tags | Working |
-| Trash with restore / delete forever | Working |
-| Detail screen with video player and metadata | Working |
-| Share / open with | Working |
-| Tools: MP3, compress, trim, GIF→MP4, convert | Working (FFmpeg Kit) |
-| Vault: AES-256-GCM, PIN, decoy PIN, biometrics | Working |
-| Vault: break-in photo capture | Toggle only — no camera capture yet |
-| Backup: local zip of settings + media, restore | Working |
-| Backup: Google Drive | Not implemented (no OAuth client) |
-| Pro entitlement | Local unlock for test builds; RevenueCat call site ready |
-| Themes (system/light/dark) | Working |
-| Languages | English + Hindi translated; bn/gu/kn/mr/ta/te selectable with English fallback |
-| Signed release APK + AAB | Built by GitHub Actions |
+### Library
+
+- Responsive grid with search, sort and type filters.
+- Collections and tags for organizing media.
+- Multi-select actions: add to collection, tag, share, move to vault, trash.
+- Detail screen with an inline video player and full metadata.
+- Trash with restore and delete-forever.
+- Share, open with another app, or export files.
+
+### Reddit account
+
+- Connect your Reddit account through Reddit's own login page inside redv.
+- Fetch every saved post and queue the media it contains.
+- Galleries expand to all images, videos use the muxed fallback, and crossposts
+  follow the parent post.
+- Already-downloaded media and previously synced posts are skipped, so syncing
+  again only adds what is new.
+- The session cookie is encrypted on the device and used only to read your saved
+  posts. redv never posts, votes or changes anything on your account.
+
+### Vault
+
+- AES-256-GCM encryption with a random key held in Keystore-backed storage.
+- Files are sealed in 2 MB chunks, so large videos never have to fit in memory.
+- PIN unlock, a decoy PIN that opens an empty vault, and biometric unlock.
+- Move items in and out of the vault from the detail screen.
+
+### Tools
+
+- Extract audio as MP3.
+- Compress video to a smaller file.
+- Trim a clip to a start and end time.
+- Convert GIF to MP4.
+- Convert other video files to MP4.
+- Results are added straight to the library.
+
+### Backup and personalization
+
+- Local zip backup of settings, metadata and media, with restore.
+- Automatic local backups keep the newest three copies.
+- System, light and dark themes.
+- English and Hindi translations, with more locales selectable.
 
 ## Screens
 
-- **Library** — responsive grid, search, type filters, collections, multi-select
-  actions (collection, tags, share, vault, trash).
-- **Queue** — live progress, per-item cancel/retry, clear finished.
-- **Tools** — pick any file and run MP3 extraction, compression, trimming,
-  GIF→MP4 or MP4 conversion; results land in the library.
-- **Vault** — PIN pad, biometric unlock, decoy PIN that opens an empty vault,
-  encrypted storage in the app's private directory.
-- **Settings** — theme, language, download folder, Wi-Fi-only, quality,
-  storage, trash, backup/restore, Pro, legal.
+- **Library** — grid, search, filters, collections and multi-select actions.
+- **Queue** — live progress, cancel, retry and clear finished downloads.
+- **Tools** — MP3 extraction, compression, trimming, GIF→MP4 and MP4 conversion.
+- **Vault** — PIN pad, biometrics, decoy PIN and encrypted storage.
+- **Settings** — appearance, language, download folder, Wi-Fi-only mode, quality,
+  storage, trash, Reddit account and saved-post sync, backup and restore.
 
 ## Build
 
-Builds run on GitHub Actions only — no local Android SDK is required.
+Builds run on GitHub Actions, so no local Android SDK is required.
 
 - Workflow: `.github/workflows/build.yml`
 - Flutter `3.50.1` (Dart 3.14), AGP `9.3.1`, Gradle `9.5.0`, Kotlin `2.4.20`
-- `compileSdk`/`targetSdk` 36, `minSdk` 24
-- Push to `main` builds and uploads `redv-apk` / `redv-aab` artifacts
-- Push a `v*` tag publishes a GitHub release with APK, AAB and `SHA256SUMS.txt`
+- `compileSdk` / `targetSdk` 36, `minSdk` 24
+- Pushing to `main` builds and uploads the `redv-apk` and `redv-aab` artifacts
+- Pushing a `v*` tag publishes a GitHub release with the APKs, the AAB and
+  `SHA256SUMS.txt`
 
-The release keystore is committed to the repository so CI can sign without
-secrets:
+CI builds one APK per ABI with `--split-per-abi`:
+
+| File | Device |
+| --- | --- |
+| `redv.apk` | arm64-v8a (most phones) |
+| `redv-armeabi-v7a.apk` | older 32-bit phones |
+| `redv-x86_64.apk` | emulators and x86 tablets |
+| `redv.aab` | Google Play upload bundle |
+
+The arm64 APK is roughly 30 MB. Shipping one ABI per APK and using the FFmpeg
+Kit **converter-gpl** package (x264, LAME and common converters) keeps the
+download small without removing any tool.
+
+The release keystore is committed so CI can sign without secrets:
 
 | Field | Value |
 | --- | --- |
@@ -72,35 +106,33 @@ secrets:
 | Store password | `redv123456` |
 | Key password | `redv123456` |
 
-> This keystore and its passwords are for development and side-loading only.
-> Generate a new keystore and move the credentials to GitHub Secrets before
-> publishing to Google Play. Anyone with repository access can read this key.
+> The keystore and passwords are for development and side-loading. Generate a new
+> keystore and move the credentials to GitHub Secrets before publishing to
+> Google Play. Anyone with repository access can read this key.
 
-Local build (if you install Flutter 3.50.1 + Android SDK yourself):
+Local build with Flutter 3.50.1 and the Android SDK:
 
 ```bash
 flutter pub get
-flutter build apk --release
+flutter build apk --release --split-per-abi
 # or
 flutter build appbundle --release
 ```
 
 ## Configuration
 
-Optional integrations are compiled in through `--dart-define`:
+Optional build-time defines:
 
 ```bash
-flutter build apk --release \
-  --dart-define=REDDIT_CLIENT_ID=your_reddit_app_id \
-  --dart-define=REVENUECAT_KEY=goog_your_key \
-  --dart-define=DRIVE_CLIENT_ID=your_google_oauth_client_id
+flutter build apk --release --split-per-abi \
+  --dart-define=REDDIT_CLIENT_ID=your_reddit_app_id
 ```
 
 | Define | Used for | Without it |
 | --- | --- | --- |
-| `REDDIT_CLIENT_ID` | Reddit OAuth for post resolution | Public JSON is used; direct media links still work |
-| `REVENUECAT_KEY` | Play/Amazon billing via RevenueCat | Paywall offers a local test unlock |
-| `DRIVE_CLIENT_ID` | Google Drive backup | Local zip backup only |
+| `REDDIT_CLIENT_ID` | Reserved for an OAuth path | Use the in-app Reddit login instead |
+
+No billing keys are needed: every feature is unlocked.
 
 ## Architecture
 
@@ -110,57 +142,42 @@ lib/
   main.dart                service wiring (Provider)
   core/                    config, theme, l10n, helpers
   data/                    SQLite, models, stores (media, queue, settings)
-  reddit/                  link parsing, post/DASH resolution
-  services/                downloads, tools, vault, backup, pro
-  features/                library, details, queue, tools, vault, settings, paywall
+  reddit/                  link parsing, post/DASH resolution, account + saved sync
+  services/                downloads, tools, vault, backup
+  features/                library, details, queue, tools, vault, settings, Reddit
   ui/                      shell, shared widgets, add-link sheet, onboarding
 ```
 
-- **Storage** — `sqflite` for media/collections/queue; files in the app-specific
-  external directory (`.../files/redv`) by default.
-- **Downloads** — `dio` with cancellation, progress throttled to the UI;
-  `v.redd.it` DASH video and audio are muxed with FFmpeg (`-c copy`, with an
-  x264 fallback).
-- **Vault** — AES-256-GCM (`encrypt`), random key in Keystore-backed secure
-  storage, PIN hashes in preferences, `local_auth` for biometrics.
-- **Tools** — `ffmpeg_kit_flutter_new`, with encoder fallbacks so a build
-  without GPL encoders still produces output.
-
-## Known gaps
-
-These are deliberate, documented limits of this build:
-
-1. **Reddit OAuth is not wired.** The resolver uses the public post JSON; when
-   Reddit refuses (403/429) the app explains the situation instead of failing
-   silently. Adding a client id enables an OAuth path but still needs a
-   registered app with Reddit.
-2. **RevenueCat billing is not connected.** Without `REVENUECAT_KEY`, the
-   paywall flips a local entitlement so Pro behaviour can be tested. No real
-   purchase happens.
-3. **Google Drive backup is not implemented.** Backup writes a zip you choose
-   the destination for; restore imports it. Drive needs an OAuth client and a
-   consent flow.
-4. **Break-in capture does not take a photo.** The setting is stored and shown,
-   but camera capture is not implemented.
-5. **Translations.** English is complete; Hindi covers navigation, library,
-   vault and settings headings. The other six locales appear in the picker and
-   fall back to English.
-6. **No background download service.** Downloads continue while the app is
-   alive; Android may stop them when the process is killed.
+- **Storage** — `sqflite` for media, collections and the queue; files live in the
+  app-specific external directory (`.../files/redv`) by default.
+- **Downloads** — `dio` with cancellation and throttled progress; `v.redd.it`
+  DASH video and audio are muxed with FFmpeg (`-c copy`, with an x264 fallback).
+- **Vault** — AES-256-GCM (`encrypt`) sealed in 2 MB chunks (`RVL2`) so large
+  videos never load into memory; random key in Keystore-backed secure storage,
+  PIN hashes in preferences, `local_auth` for biometrics.
+- **Tools** — `ffmpeg_kit_flutter_new_converter_gpl` (x264, LAME, AAC and common
+  converters), with encoder fallbacks so a missing encoder still produces output.
+- **Reddit account** — Reddit's login page opens in a `webview_flutter` WebView;
+  the session cookie is stored with `flutter_secure_storage` and used to page
+  through `/saved.json`. Media URLs are extracted from each saved post and queued
+  like any other link.
 
 ## Privacy
 
-No account, no analytics, no telemetry. Network access happens only for the
-links you ask to download. See [PRIVACY.md](PRIVACY.md).
+No account is required, and there are no analytics or telemetry. If you connect
+Reddit, the session cookie is encrypted on the device and used only to read your
+saved posts. Network access otherwise happens only for the links you ask to
+download. See [PRIVACY.md](PRIVACY.md).
 
 ## Legal
 
-redv is not affiliated with Reddit or with the authors of any app it was
-inspired by. Download only media you have the right to save, and respect the
-terms of the services you use. See [TERMS.md](TERMS.md).
+redv is not affiliated with Reddit. Download only media you have the right to
+save, and respect the terms of the services you use. See [TERMS.md](TERMS.md).
 
 ## Licence
 
 Application code: MIT. Bundled Inter font: SIL Open Font License 1.1
-(`assets/fonts/OFL.txt`). FFmpeg is provided by FFmpeg Kit under its own
-licence; check the encoder set of the build you ship.
+(`assets/fonts/OFL.txt`). The APK bundles FFmpeg Kit converter-gpl, which includes
+GPL-licensed codecs (x264, x265); as a combined work the published binary is
+distributed under GPL-3.0. FFmpeg and its libraries keep their own licences. The
+full source is this repository.

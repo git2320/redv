@@ -5,13 +5,22 @@ _Last updated: 3 December 2026_
 ## 1. What redv is
 
 redv is an independent, open-source media library application for Android. It is
-not affiliated with, endorsed by, or connected to Reddit, Google, RevenueCat or
-any other service it can talk to.
+not affiliated with, endorsed by, or connected to Reddit, Google or any other
+service it can talk to.
 
-## 2. Your responsibilities
+## 2. Free and open source
+
+Every feature is available without payment. There is no subscription, no
+in-app purchase and no advertising. The source is published in this
+repository; the APK bundles GPL-licensed FFmpeg components, so the distributed
+binary is under GPL-3.0 while the application code is MIT.
+
+## 3. Your responsibilities
 
 You are responsible for:
 
+- the Reddit account you connect, if you choose to connect one, and for keeping
+  that session secure;
 - the links you paste and the media you download;
 - respecting copyright, privacy and the terms of service of Reddit and any other
   site you access;
@@ -21,33 +30,34 @@ You are responsible for:
 Do not use redv to infringe rights, to redistribute content you do not own, or
 to break the law in your jurisdiction.
 
-## 3. No warranty
+## 4. No warranty
 
 redv is provided "as is", without warranty of any kind. Downloads may fail when
 a service changes or blocks access. Conversion quality and compatibility depend
 on the FFmpeg build bundled with the APK.
 
-## 4. Limitation of liability
+## 5. Limitation of liability
 
 To the maximum extent permitted by law, the authors are not liable for data loss,
 device damage, account restrictions, or any indirect or consequential damages
 arising from use of the app.
 
-## 5. Third-party components
+## 6. Third-party components
 
 - Flutter and Dart (BSD 3-Clause)
-- FFmpeg Kit / FFmpeg (LGPL/GPL depending on the build; see the package licence)
+- FFmpeg Kit converter-gpl / FFmpeg (GPL-3.0 for the bundled codecs)
+- webview_flutter (BSD 3-Clause)
 - Inter font (SIL Open Font License 1.1)
 - Other Dart packages under their respective licences
 
 Open-source licence texts are available in the app under
 **Settings → Open source licenses**.
 
-## 6. Changes
+## 7. Changes
 
 These terms may be updated in this repository. Continuing to use a build after
 an update means you accept the revised terms.
 
-## 7. Contact
+## 8. Contact
 
 <https://github.com/git2320/redv/issues>
