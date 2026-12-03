@@ -86,16 +86,22 @@ Builds run on GitHub Actions, so no local Android SDK is required.
 
 CI builds one APK per ABI with `--split-per-abi`:
 
-| File | Device |
-| --- | --- |
-| `redv.apk` | arm64-v8a (most phones) |
-| `redv-armeabi-v7a.apk` | older 32-bit phones |
-| `redv-x86_64.apk` | emulators and x86 tablets |
-| `redv.aab` | Google Play upload bundle |
+| File | Device | Download size |
+| --- | --- | --- |
+| `redv-arm64-v8a.apk` | most modern phones | about 30 MB |
+| `redv-armeabi-v7a.apk` | older 32-bit phones | about 41 MB |
+| `redv-x86_64.apk` | emulators and x86 tablets | about 31 MB |
+| `redv.aab` | Google Play upload bundle | about 114 MB |
 
-The arm64 APK is roughly 30 MB. Shipping one ABI per APK and using the FFmpeg
-Kit **converter-gpl** package (x264, LAME and common converters) keeps the
-download small without removing any tool.
+There is no universal APK. Download only the file for your device: most phones
+need `redv-arm64-v8a.apk`, older 32-bit phones need `redv-armeabi-v7a.apk`, and
+emulators need `redv-x86_64.apk`. If you are unsure, install the arm64 build
+first; Android will reject it if the ABI does not match. The CI artifact and
+release also include `INSTALL.txt` with the same short guide.
+
+Shipping one ABI per APK, compressing native libraries and using the FFmpeg Kit
+**converter-gpl** package (x264, LAME and common converters) keeps each download
+small without removing any tool.
 
 The release keystore is committed so CI can sign without secrets:
 

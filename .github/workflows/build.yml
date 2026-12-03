@@ -49,11 +49,20 @@ jobs:
       - name: Collect artifacts
         run: |
           mkdir -p out
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk out/redv.apk
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk out/redv-arm64-v8a.apk
           cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk out/redv-armeabi-v7a.apk
           cp build/app/outputs/flutter-apk/app-x86_64-release.apk out/redv-x86_64.apk
           cp build/app/outputs/bundle/release/app-release.aab out/redv.aab
-          sha256sum out/redv.apk out/redv-armeabi-v7a.apk out/redv-x86_64.apk out/redv.aab > out/SHA256SUMS.txt
+          sha256sum out/redv-arm64-v8a.apk out/redv-armeabi-v7a.apk out/redv-x86_64.apk out/redv.aab > out/SHA256SUMS.txt
+          printf '%s\n' \
+            'redv ships one APK per CPU type. There is no universal APK.' \
+            '' \
+            'redv-arm64-v8a.apk    most modern phones' \
+            'redv-armeabi-v7a.apk  older 32-bit phones' \
+            'redv-x86_64.apk       emulators and x86 tablets' \
+            '' \
+            'Download only the APK that matches your device and install it.' \
+            > out/INSTALL.txt
           cat out/SHA256SUMS.txt
           ls -lh out
 
@@ -62,9 +71,10 @@ jobs:
         with:
           name: redv-apk
           path: |
-            out/redv.apk
+            out/redv-arm64-v8a.apk
             out/redv-armeabi-v7a.apk
             out/redv-x86_64.apk
+            out/INSTALL.txt
 
       - name: Upload AAB
         uses: actions/upload-artifact@v4
@@ -77,9 +87,10 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            out/redv.apk
+            out/redv-arm64-v8a.apk
             out/redv-armeabi-v7a.apk
             out/redv-x86_64.apk
             out/redv.aab
             out/SHA256SUMS.txt
+            out/INSTALL.txt
           generate_release_notes: true
