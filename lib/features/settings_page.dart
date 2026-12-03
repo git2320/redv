@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -248,9 +250,20 @@ class SettingsPage extends StatelessWidget {
   Future<void> _pickFolder(BuildContext context) async {
     final settings = context.read<Settings>();
     final dir = await FilePicker.getDirectoryPath(dialogTitle: 'Choose download folder');
-    if (dir == null) return;
-    await ensureDir(dir);
+    if (dir == null || !context.mounted) return;
+    try {
+      await ensureDir(dir);
+      final probe = File('$dir/.redv_write_test');
+      await probe.writeAsString('ok');
+      await probe.delete();
+    } catch (_) {
+      if (context.mounted) {
+        showSnack(context, 'That folder is not writable. Pick a folder inside this app or use the default.');
+      }
+      return;
+    }
     await settings.setDownloadDir(dir);
+    if (context.mounted) showSnack(context, 'Download folder updated');
   }
 
   Future<void> _backup(BuildContext context) async {

@@ -73,6 +73,7 @@ class MediaThumb extends StatelessWidget {
       child = Image.file(
         File(thumb),
         fit: BoxFit.cover,
+        cacheWidth: 600,
         errorBuilder: (_, __, ___) => _placeholder(theme),
       );
     } else {

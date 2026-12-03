@@ -11,6 +11,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/utils.dart';
 import '../data/models.dart';
 
 enum PinResult { real, decoy, wrong }
@@ -161,7 +162,9 @@ class VaultService extends ChangeNotifier {
     final encrypter = _encrypter!;
     final source = File(item.path);
     if (!await source.exists()) throw Exception('File is missing');
-    final blobPath = p.join(_vaultDir!, '${item.id ?? DateTime.now().microsecondsSinceEpoch}.rvlt');
+    final idPart = item.id ?? DateTime.now().microsecondsSinceEpoch;
+    final ext = p.extension(item.path);
+    final blobPath = p.join(_vaultDir!, '$idPart$ext.rvlt');
 
     final bytes = await source.readAsBytes();
     final iv = enc.IV.fromSecureRandom(12);
@@ -198,8 +201,18 @@ class VaultService extends ChangeNotifier {
     final cipher = blob.sublist(5 + ivLen);
     final clear = encrypter.decryptBytes(enc.Encrypted(Uint8List.fromList(cipher)), iv: iv);
 
-    final ext = item.kind == MediaKind.audio ? '.mp3' : '.mp4';
-    final target = p.join(targetDir, '${p.basenameWithoutExtension(item.path)}$ext');
+    final stem = p.basenameWithoutExtension(item.path);
+    var ext = p.extension(stem);
+    if (ext.isEmpty) {
+      ext = switch (item.kind) {
+        MediaKind.image => '.jpg',
+        MediaKind.gif => '.gif',
+        MediaKind.audio => '.mp3',
+        MediaKind.video => '.mp4',
+      };
+    }
+    final baseName = ext.isEmpty ? stem : p.basenameWithoutExtension(stem);
+    final target = uniquePath(targetDir, baseName, ext);
     await File(target).writeAsBytes(clear, flush: true);
     return item.copyWith(path: target, vaulted: false);
   }
@@ -208,7 +221,7 @@ class VaultService extends ChangeNotifier {
   Future<File> openForPlayback(MediaItem item) async {
     final cache = Directory(p.join(Directory.systemTemp.path, 'redv_vault_cache'));
     if (!await cache.exists()) await cache.create(recursive: true);
-    final out = p.join(cache.path, '${p.basenameWithoutExtension(item.path)}.mp4');
+    final out = p.join(cache.path, p.basenameWithoutExtension(item.path));
     final existing = File(out);
     if (await existing.exists() && await existing.length() > 0) return existing;
     final encrypter = _encrypter!;
