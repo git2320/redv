@@ -13,6 +13,7 @@ import '../data/models.dart';
 import '../data/settings.dart';
 import '../services/vault_service.dart';
 import '../ui/common.dart';
+import 'duplicates_page.dart';
 import 'media_viewer_page.dart';
 
 class LibraryPage extends StatefulWidget {
@@ -292,11 +293,14 @@ class _LibraryPageState extends State<LibraryPage> {
                       await pushPage(context, const TrashPage());
                     } else if (value == 'tags') {
                       await _showTagFilter();
+                    } else if (value == 'duplicates') {
+                      await pushPage(context, const DuplicatesPage());
                     }
                   },
                   itemBuilder: (context) => const [
                     PopupMenuItem(value: 'sort', child: Text('Sort')),
                     PopupMenuItem(value: 'tags', child: Text('Tags')),
+                    PopupMenuItem(value: 'duplicates', child: Text('Find duplicates')),
                     PopupMenuItem(value: 'trash', child: Text('Trash')),
                   ],
                 ),
