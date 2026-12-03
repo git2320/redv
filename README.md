@@ -18,6 +18,10 @@ available to everyone, and the full source is in this repository.
 - Download direct media: MP4, WebM, MOV, MKV, JPG, PNG, WebP, GIF, MP3, M4A,
   AAC and WAV.
 - Mux Reddit DASH video and audio into a single MP4 with FFmpeg.
+- Re-encode clips with problematic codecs or odd dimensions to H.264/yuv420p,
+  avoiding green or blurred frames in the player.
+- Generate thumbnails for videos and GIFs, and repair missing ones from older
+  installs at startup.
 - Three downloads run in parallel, with live progress, cancel and retry.
 - Choose the highest available quality or the smallest file.
 

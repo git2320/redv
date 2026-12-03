@@ -68,12 +68,20 @@ class MediaThumb extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final thumb = item.thumbPath;
+    // Images and GIFs can always use the original file as a visual fallback;
+    // only videos strictly need a generated thumbnail.
+    final source = (thumb != null && File(thumb).existsSync())
+        ? thumb
+        : (item.kind == MediaKind.image || item.kind == MediaKind.gif)
+            ? item.path
+            : null;
     Widget child;
-    if (thumb != null && File(thumb).existsSync()) {
+    if (source != null && File(source).existsSync()) {
       child = Image.file(
-        File(thumb),
+        File(source),
         fit: BoxFit.cover,
         cacheWidth: 600,
+        gaplessPlayback: true,
         errorBuilder: (_, __, ___) => _placeholder(theme),
       );
     } else {

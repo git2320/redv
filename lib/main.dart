@@ -13,6 +13,7 @@ import 'reddit/reddit_client.dart';
 import 'reddit/saved_auto_sync.dart';
 import 'services/backup_service.dart';
 import 'services/download_service.dart';
+import 'services/thumbnail_service.dart';
 import 'services/tools_service.dart';
 import 'services/vault_service.dart';
 
@@ -81,6 +82,9 @@ Future<void> main() async {
   });
 
   autoSync.start();
+
+  // Older builds sometimes failed to make video/GIF thumbnails.
+  unawaited(ThumbnailRepair(library: media, settings: settings).run());
 
   // Resume anything left queued from a previous session.
   await downloads.pump();

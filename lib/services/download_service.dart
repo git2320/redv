@@ -16,6 +16,7 @@ import '../data/queue_store.dart';
 import '../data/settings.dart';
 import '../reddit/link_parser.dart';
 import '../reddit/reddit_client.dart';
+import 'thumbnail_service.dart';
 import 'vault_service.dart';
 
 /// Resolves links, downloads streams, muxes DASH audio+video and files the
@@ -138,6 +139,29 @@ class DownloadService extends ChangeNotifier {
   /// Lets automatic saved-post sync respect the Wi-Fi-only setting before it
   /// queues anything.
   Future<bool> isMeteredNow() => _isMetered();
+
+  /// Some Reddit/Telegram-style clips use codecs or odd dimensions that make
+  /// Android's hardware decoder draw green or blurred frames. Re-encode those
+  /// to plain H.264/yuv420p with even dimensions so the in-app player is safe.
+  Future<bool> _needsCompatibilityTranscode(String path) async {
+    try {
+      final session = await FFmpegKit.execute('-i "$path"');
+      final text = await session.getAllLogsAsString() ?? '';
+      final line = text
+          .split('\n')
+          .firstWhere((e) => e.contains('Video:'), orElse: () => '');
+      if (line.isEmpty) return false;
+      final size = RegExp(r'(\d{2,5})x(\d{2,5})').firstMatch(line);
+      final odd = size != null &&
+          (int.parse(size.group(1)!) % 2 != 0 ||
+              int.parse(size.group(2)!) % 2 != 0);
+      return !line.contains('Video: h264') ||
+          !line.contains('yuv420p') ||
+          odd;
+    } catch (_) {
+      return false;
+    }
+  }
 
   /// Files a finished download, moving it straight into the Vault when the
   /// user enabled that option. Audio is never auto-vaulted.
@@ -270,8 +294,12 @@ class DownloadService extends ChangeNotifier {
       }
 
       await queue.update(current.copyWith(status: QueueStatus.processing, progress: 0.9));
-      final ext = resolved.kind == MediaKind.audio ? videoExt : '.mp4';
-      final target = uniquePath(settings.downloadDir, baseName, ext);
+      final ext = resolved.kind == MediaKind.audio
+          ? videoExt
+          : resolved.kind == MediaKind.gif
+              ? _extensionFor(videoUrl, '.gif')
+              : '.mp4';
+      var target = uniquePath(settings.downloadDir, baseName, ext);
 
       if (tempAudio != null) {
         final session = await FFmpegKit.execute(
@@ -293,8 +321,27 @@ class DownloadService extends ChangeNotifier {
         await File(tempVideo).copy(target);
       }
 
+      if (resolved.kind == MediaKind.video && await _needsCompatibilityTranscode(target)) {
+        final fixed = p.join(settings.downloadDir, '${p.basenameWithoutExtension(target)}_fixed.mp4');
+        final session = await FFmpegKit.execute(
+          '-y -i "$target" -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p '
+          '-c:a aac -b:a 160k -movflags +faststart "$fixed"',
+        );
+        final code = await session.getReturnCode();
+        if (ReturnCode.isSuccess(code) && File(fixed).existsSync()) {
+          try {
+            await File(target).delete();
+          } catch (_) {}
+          await File(fixed).rename(target);
+        } else {
+          try {
+            if (await File(fixed).exists()) await File(fixed).delete();
+          } catch (_) {}
+        }
+      }
+
       final file = File(target);
-      final thumb = await _makeThumbnail(target, stamp);
+      final thumb = await makeThumbnail(target, stamp, settings.downloadDir);
       await _addToLibrary(MediaItem(
         path: target,
         thumbPath: thumb,
@@ -351,19 +398,6 @@ class DownloadService extends ChangeNotifier {
     return fallback;
   }
 
-  Future<String?> _makeThumbnail(String videoPath, int stamp) async {
-    final dir = Directory(p.join(settings.downloadDir, '.thumbs'));
-    if (!await dir.exists()) await dir.create(recursive: true);
-    final thumb = p.join(dir.path, 'thumb_$stamp.jpg');
-    for (final seek in ['1', '0']) {
-      final session = await FFmpegKit.execute(
-        '-y -ss $seek -i "$videoPath" -frames:v 1 -vf "scale=640:-1" "$thumb"',
-      );
-      final code = await session.getReturnCode();
-      if (ReturnCode.isSuccess(code)) return thumb;
-    }
-    return null;
-  }
 }
 
 /// Native connectivity check implemented in MainActivity.
