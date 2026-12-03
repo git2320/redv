@@ -30,9 +30,7 @@ class VaultService extends ChangeNotifier {
   static const _prefsDecoyHash = 'vault_decoy_hash';
   static const _prefsBiometric = 'vault_biometric';
 
-  final _secure = const FlutterSecureStorage(
-    aOptions: AndroidOptions(encryptedSharedPreferences: true),
-  );
+  final _secure = const FlutterSecureStorage();
   final _auth = LocalAuthentication();
 
   Encrypter? _encrypter;
