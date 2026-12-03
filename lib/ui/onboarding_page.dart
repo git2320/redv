@@ -4,7 +4,7 @@ import 'package:provider/provider.dart';
 import '../core/l10n.dart';
 import '../data/settings.dart';
 import '../ui/shell.dart';
-import 'theme.dart';
+import '../core/theme.dart';
 
 class OnboardingPage extends StatefulWidget {
   const OnboardingPage({super.key});

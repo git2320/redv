@@ -247,14 +247,14 @@ class SettingsPage extends StatelessWidget {
 
   Future<void> _pickFolder(BuildContext context) async {
     final settings = context.read<Settings>();
-    final dir = await FilePicker.platform.getDirectoryPath(dialogTitle: 'Choose download folder');
+    final dir = await FilePicker.getDirectoryPath(dialogTitle: 'Choose download folder');
     if (dir == null) return;
     await ensureDir(dir);
     await settings.setDownloadDir(dir);
   }
 
   Future<void> _backup(BuildContext context) async {
-    final dir = await FilePicker.platform.getDirectoryPath(dialogTitle: 'Where should the backup go?');
+    final dir = await FilePicker.getDirectoryPath(dialogTitle: 'Where should the backup go?');
     if (dir == null || !context.mounted) return;
     final backup = context.read<BackupService>();
     showDialog<void>(
@@ -277,8 +277,8 @@ class SettingsPage extends StatelessWidget {
   }
 
   Future<void> _restore(BuildContext context) async {
-    final picked = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['zip']);
-    final path = picked?.files.single.path;
+    final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['zip']);
+    final path = picked.isEmpty ? null : picked.first.path;
     if (path == null || !context.mounted) return;
     final backup = context.read<BackupService>();
     try {

@@ -48,7 +48,7 @@ class DownloadService extends ChangeNotifier {
 
   Future<void> enqueue(String input, {String? title}) async {
     final url = LinkParser.extractUrl(input) ?? input.trim();
-    final item = await queue.add(url, title ?? 'Queued download');
+    await queue.add(url, title ?? 'Queued download');
     notifyListeners();
     unawaited(pump());
     return;
@@ -149,7 +149,12 @@ class DownloadService extends ChangeNotifier {
             resolved.images.length > 1 ? '$baseName ($index)' : baseName,
             ext,
           );
-          await _dio.download(imageUrl, target, cancelToken: token, headers: _headersFor(imageUrl));
+          await _dio.download(
+            imageUrl,
+            target,
+            cancelToken: token,
+            options: Options(headers: _headersFor(imageUrl)),
+          );
           final file = File(target);
           await library.add(MediaItem(
             path: target,
@@ -188,7 +193,7 @@ class DownloadService extends ChangeNotifier {
         videoUrl,
         tempVideo,
         cancelToken: token,
-        headers: _headersFor(videoUrl),
+        options: Options(headers: _headersFor(videoUrl)),
         onReceiveProgress: (received, total) {
           if (total <= 0) return;
           final now = DateTime.now().millisecondsSinceEpoch;
@@ -208,7 +213,7 @@ class DownloadService extends ChangeNotifier {
           resolved.audioUrl!,
           tempAudio,
           cancelToken: token,
-          headers: _headersFor(resolved.audioUrl!),
+          options: Options(headers: _headersFor(resolved.audioUrl!)),
         );
       }
 

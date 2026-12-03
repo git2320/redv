@@ -113,7 +113,6 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
   Future<void> _runTool(ToolOp op) async {
     final tools = context.read<ToolsService>();
     final store = context.read<MediaStore>();
-    final settings = context.read<Settings>();
     var start = 0;
     var end = 0;
     var crf = 27;

@@ -9,7 +9,6 @@ import '../core/l10n.dart';
 import '../data/media_store.dart';
 import '../data/models.dart';
 import '../services/tools_service.dart';
-import '../ui/common.dart';
 
 class ToolsPage extends StatelessWidget {
   const ToolsPage({super.key});
@@ -99,11 +98,11 @@ class _ToolCard extends StatelessWidget {
   final ToolOp op;
 
   Future<void> _start(BuildContext context) async {
-    final picked = await FilePicker.platform.pickFiles(
+    final picked = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['mp4', 'mov', 'mkv', 'webm', 'gif', 'mp3', 'm4a', 'aac', 'wav', 'jpg', 'png'],
     );
-    final path = picked?.files.single.path;
+    final path = picked.isEmpty ? null : picked.first.path;
     if (path == null || !context.mounted) return;
 
     var start = 0;
@@ -158,7 +157,7 @@ class _ToolCard extends StatelessWidget {
       return;
     }
     final file = File(result.path!);
-    final created = await store.add(MediaItem(
+    await store.add(MediaItem(
       path: file.path,
       title: '${title} · ${DateTime.now().millisecondsSinceEpoch % 100000}',
       kind: op == ToolOp.mp3 ? MediaKind.audio : MediaKind.video,

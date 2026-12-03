@@ -38,7 +38,6 @@ class ToolsService {
     int endMs = 0,
     int crf = 27,
   }) async {
-    final stamp = DateTime.now().millisecondsSinceEpoch;
     final base = sanitizeFileName(p.basenameWithoutExtension(input));
     await ensureDir(settings.downloadDir);
 

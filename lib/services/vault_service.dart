@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
-import 'package:encrypt/encrypt.dart';
+import 'package:encrypt/encrypt.dart' as enc;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
@@ -33,7 +33,7 @@ class VaultService extends ChangeNotifier {
   final _secure = const FlutterSecureStorage();
   final _auth = LocalAuthentication();
 
-  Encrypter? _encrypter;
+  enc.Encrypter? _encrypter;
   SharedPreferences? _prefs;
   String? _vaultDir;
   String? _thumbDir;
@@ -62,13 +62,13 @@ class VaultService extends ChangeNotifier {
   Future<void> _loadKey() async {
     var stored = await _secure.read(key: _secureKey);
     if (stored == null) {
-      final random = IV.fromSecureRandom(32);
+      final random = enc.IV.fromSecureRandom(32);
       stored = base64Encode(random.bytes);
       await _secure.write(key: _secureKey, value: stored);
     }
     final keyBytes = base64Decode(stored);
-    final key = Key(Uint8List.fromList(keyBytes));
-    _encrypter = Encrypter(AES(key, mode: AESMode.gcm));
+    final key = enc.Key(Uint8List.fromList(keyBytes));
+    _encrypter = enc.Encrypter(enc.AES(key, mode: enc.AESMode.gcm));
   }
 
   bool get hasPin => (_prefs?.getString(_prefsPinHash) ?? '').isNotEmpty;
@@ -77,7 +77,7 @@ class VaultService extends ChangeNotifier {
   String _hash(String salt, String pin) => sha256.convert(utf8.encode('$salt:$pin')).toString();
 
   Future<void> setPin(String pin, {bool decoy = false}) async {
-    final salt = base64Encode(IV.fromSecureRandom(16).bytes);
+    final salt = base64Encode(enc.IV.fromSecureRandom(16).bytes);
     final hash = _hash(salt, pin);
     final prefs = _prefs!;
     await prefs.setString(decoy ? _prefsDecoySalt : _prefsPinSalt, salt);
@@ -164,11 +164,11 @@ class VaultService extends ChangeNotifier {
     final blobPath = p.join(_vaultDir!, '${item.id ?? DateTime.now().microsecondsSinceEpoch}.rvlt');
 
     final bytes = await source.readAsBytes();
-    final iv = IV.fromSecureRandom(12);
+    final iv = enc.IV.fromSecureRandom(12);
     final encrypted = encrypter.encryptBytes(bytes, iv: iv);
     final sink = File(blobPath).openWrite();
     sink.add(utf8.encode('RVL1'));
-    sink.addByte(iv.bytes.length);
+    sink.add([iv.bytes.length]);
     sink.add(iv.bytes);
     sink.add(encrypted.bytes);
     await sink.close();
@@ -194,9 +194,9 @@ class VaultService extends ChangeNotifier {
       throw Exception('Not a vault blob (bad magic)');
     }
     final ivLen = blob[4];
-    final iv = IV(Uint8List.fromList(blob.sublist(5, 5 + ivLen)));
+    final iv = enc.IV(Uint8List.fromList(blob.sublist(5, 5 + ivLen)));
     final cipher = blob.sublist(5 + ivLen);
-    final clear = encrypter.decryptBytes(Encrypted(Uint8List.fromList(cipher)), iv: iv);
+    final clear = encrypter.decryptBytes(enc.Encrypted(Uint8List.fromList(cipher)), iv: iv);
 
     final ext = item.kind == MediaKind.audio ? '.mp3' : '.mp4';
     final target = p.join(targetDir, '${p.basenameWithoutExtension(item.path)}$ext');
@@ -214,8 +214,8 @@ class VaultService extends ChangeNotifier {
     final encrypter = _encrypter!;
     final blob = await File(item.path).readAsBytes();
     final ivLen = blob[4];
-    final iv = IV(Uint8List.fromList(blob.sublist(5, 5 + ivLen)));
-    final clear = encrypter.decryptBytes(Encrypted(Uint8List.fromList(blob.sublist(5 + ivLen))), iv: iv);
+    final iv = enc.IV(Uint8List.fromList(blob.sublist(5, 5 + ivLen)));
+    final clear = encrypter.decryptBytes(enc.Encrypted(Uint8List.fromList(blob.sublist(5 + ivLen))), iv: iv);
     await existing.writeAsBytes(clear, flush: true);
     return existing;
   }
