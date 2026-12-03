@@ -45,7 +45,9 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
         path = file.path;
       }
       _playPath = path;
-      if (_item.kind.isVideoLike && _item.kind != MediaKind.image) {
+      // GIFs are animated images, not videos. Feeding them to the video player
+      // is what produced the blank/green frame and stopped them animating.
+      if (_item.kind == MediaKind.video) {
         final controller = VideoPlayerController.file(File(path));
         await controller.initialize();
         await controller.setLooping(true);
@@ -329,8 +331,18 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
                       ? Text(_error!, style: const TextStyle(color: Colors.white70))
                       : _controller != null
                           ? _VideoSurface(controller: _controller!)
-                          : _playPath != null && live.kind == MediaKind.image
-                              ? Image.file(File(_playPath!), fit: BoxFit.contain)
+                          : _playPath != null &&
+                                  (live.kind == MediaKind.image || live.kind == MediaKind.gif)
+                              ? Image.file(
+                                  File(_playPath!),
+                                  fit: BoxFit.contain,
+                                  gaplessPlayback: true,
+                                  errorBuilder: (_, __, ___) => const Icon(
+                                    Icons.broken_image_outlined,
+                                    color: Colors.white38,
+                                    size: 48,
+                                  ),
+                                )
                               : Icon(
                                   live.kind == MediaKind.audio ? Icons.graphic_eq_rounded : Icons.broken_image_outlined,
                                   color: Colors.white38,

@@ -18,6 +18,8 @@ class Settings extends ChangeNotifier {
   bool _wifiOnly = false;
   bool _highestQuality = true;
   bool _autoBackup = false;
+  bool _autoDownloadSaved = false;
+  bool _autoVaultNewMedia = false;
   bool _onboarded = false;
   String _sort = 'newest';
   bool _breakInCapture = false;
@@ -28,6 +30,8 @@ class Settings extends ChangeNotifier {
   bool get wifiOnly => _wifiOnly;
   bool get highestQuality => _highestQuality;
   bool get autoBackup => _autoBackup;
+  bool get autoDownloadSaved => _autoDownloadSaved;
+  bool get autoVaultNewMedia => _autoVaultNewMedia;
   bool get onboarded => _onboarded;
   String get sort => _sort;
   bool get breakInCapture => _breakInCapture;
@@ -45,6 +49,8 @@ class Settings extends ChangeNotifier {
     _wifiOnly = p.getBool('wifiOnly') ?? false;
     _highestQuality = p.getBool('highestQuality') ?? true;
     _autoBackup = p.getBool('autoBackup') ?? false;
+    _autoDownloadSaved = p.getBool('autoDownloadSaved') ?? false;
+    _autoVaultNewMedia = p.getBool('autoVaultNewMedia') ?? false;
     _onboarded = p.getBool('onboarded') ?? false;
     _sort = p.getString('sort') ?? 'newest';
     _breakInCapture = p.getBool('breakInCapture') ?? false;
@@ -107,6 +113,18 @@ class Settings extends ChangeNotifier {
     await _prefs?.setBool('autoBackup', value);
   }
 
+  Future<void> setAutoDownloadSaved(bool value) async {
+    _autoDownloadSaved = value;
+    notifyListeners();
+    await _prefs?.setBool('autoDownloadSaved', value);
+  }
+
+  Future<void> setAutoVaultNewMedia(bool value) async {
+    _autoVaultNewMedia = value;
+    notifyListeners();
+    await _prefs?.setBool('autoVaultNewMedia', value);
+  }
+
   Future<void> setOnboarded(bool value) async {
     _onboarded = value;
     notifyListeners();
@@ -132,6 +150,8 @@ class Settings extends ChangeNotifier {
         'wifiOnly': _wifiOnly,
         'highestQuality': _highestQuality,
         'autoBackup': _autoBackup,
+        'autoDownloadSaved': _autoDownloadSaved,
+        'autoVaultNewMedia': _autoVaultNewMedia,
         'sort': _sort,
         'breakInCapture': _breakInCapture,
         'exportedAt': DateTime.now().toIso8601String(),

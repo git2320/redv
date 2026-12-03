@@ -33,13 +33,16 @@ redv contacts the internet only to resolve and download links you provide:
 
 - Reddit (`reddit.com`, `redd.it`, `v.redd.it`, `i.redd.it`) for post metadata,
   DASH manifests, media and — when you connect an account — your saved-post
-  list and username.
+  list and username. If **Auto-download saved media** is on (it is off by
+  default), redv reads the newest saved posts when the app opens and every
+  30 minutes while it is open.
 - The host of any direct media link you paste.
 
 redv cannot read cookies from Chrome or another browser. Connecting Reddit
 opens Reddit's own login page inside redv, and only that session is used.
 
-Requests carry a generic app user agent. No usage data is sent anywhere.
+Reddit requests use a mobile browser user agent so Reddit serves the same pages
+and JSON it serves to a browser. No usage data is sent anywhere.
 
 If you configure the optional Reddit OAuth client id at build time, redv sends
 an authorization request to Reddit. The default build uses the in-app login

@@ -10,6 +10,7 @@ import 'data/queue_store.dart';
 import 'data/settings.dart';
 import 'reddit/reddit_account.dart';
 import 'reddit/reddit_client.dart';
+import 'reddit/saved_auto_sync.dart';
 import 'services/backup_service.dart';
 import 'services/download_service.dart';
 import 'services/tools_service.dart';
@@ -30,16 +31,22 @@ Future<void> main() async {
   final account = RedditAccount();
   await account.load();
   final reddit = RedditClient(account: account);
+  final vault = VaultService();
+  await vault.init();
   final downloads = DownloadService(
     queue: queue,
     library: media,
     settings: settings,
     reddit: reddit,
+    vault: vault,
   );
-  final vault = VaultService();
-  await vault.init();
   final tools = ToolsService(settings);
   final backup = BackupService(settings: settings, library: media);
+  final autoSync = SavedAutoSync(
+    settings: settings,
+    account: account,
+    downloads: downloads,
+  );
 
   runApp(
     MultiProvider(
@@ -52,6 +59,7 @@ Future<void> main() async {
         Provider.value(value: tools),
         Provider.value(value: backup),
         ChangeNotifierProvider.value(value: account),
+        ChangeNotifierProvider.value(value: autoSync),
         Provider.value(value: reddit),
       ],
       child: const RedvApp(),
@@ -71,6 +79,8 @@ Future<void> main() async {
       }
     });
   });
+
+  autoSync.start();
 
   // Resume anything left queued from a previous session.
   await downloads.pump();

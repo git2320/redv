@@ -16,6 +16,7 @@ import '../data/queue_store.dart';
 import '../data/settings.dart';
 import '../reddit/link_parser.dart';
 import '../reddit/reddit_client.dart';
+import 'vault_service.dart';
 
 /// Resolves links, downloads streams, muxes DASH audio+video and files the
 /// result into the library.
@@ -25,6 +26,7 @@ class DownloadService extends ChangeNotifier {
     required this.library,
     required this.settings,
     required this.reddit,
+    required this.vault,
   }) {
     _dio = Dio(BaseOptions(
       headers: {'User-Agent': AppConfig.userAgent},
@@ -38,6 +40,7 @@ class DownloadService extends ChangeNotifier {
   final MediaStore library;
   final Settings settings;
   final RedditClient reddit;
+  final VaultService vault;
 
   late final Dio _dio;
   final Map<int, CancelToken> _tokens = {};
@@ -46,6 +49,17 @@ class DownloadService extends ChangeNotifier {
   int _lastProgressTick = 0;
 
   bool get isBusy => _runningIds.isNotEmpty || _pumping;
+
+  /// True when [url] is already queued, downloaded or kept in the vault/trash.
+  ///
+  /// Saved-post sync uses this to avoid downloading the same media twice and
+  /// to avoid creating a second file beside an existing one.
+  bool isKnown(String url) {
+    final value = url.trim();
+    if (value.isEmpty) return false;
+    return queue.items.any((item) => item.url == value) ||
+        library.all.any((item) => item.sourceUrl == value);
+  }
 
   /// Queues every link found in [input]. Returns how many were queued.
   Future<int> enqueue(String input, {String? title}) async {
@@ -121,6 +135,31 @@ class DownloadService extends ChangeNotifier {
     }
   }
 
+  /// Lets automatic saved-post sync respect the Wi-Fi-only setting before it
+  /// queues anything.
+  Future<bool> isMeteredNow() => _isMetered();
+
+  /// Files a finished download, moving it straight into the Vault when the
+  /// user enabled that option. Audio is never auto-vaulted.
+  Future<MediaItem> _addToLibrary(MediaItem item) async {
+    final saved = await library.add(item);
+    if (!settings.autoVaultNewMedia ||
+        saved.vaulted ||
+        saved.kind == MediaKind.audio ||
+        !vault.hasPin ||
+        vault.decoySession) {
+      return saved;
+    }
+    try {
+      final secured = await vault.encryptIntoVault(saved);
+      await library.update(secured);
+      return secured;
+    } catch (_) {
+      // A vault failure must not lose the downloaded file.
+      return saved;
+    }
+  }
+
   Future<void> _process(QueueItem item) async {
     final id = item.id!;
     var current = item;
@@ -168,7 +207,7 @@ class DownloadService extends ChangeNotifier {
             options: Options(headers: _headersFor(imageUrl)),
           );
           final file = File(target);
-          await library.add(MediaItem(
+          await _addToLibrary(MediaItem(
             path: target,
             thumbPath: target,
             title: resolved.images.length > 1 ? '$displayTitle ($index)' : displayTitle,
@@ -256,7 +295,7 @@ class DownloadService extends ChangeNotifier {
 
       final file = File(target);
       final thumb = await _makeThumbnail(target, stamp);
-      await library.add(MediaItem(
+      await _addToLibrary(MediaItem(
         path: target,
         thumbPath: thumb,
         title: displayTitle,

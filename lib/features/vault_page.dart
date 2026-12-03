@@ -10,7 +10,7 @@ import '../data/models.dart';
 import '../data/settings.dart';
 import '../services/vault_service.dart';
 import '../ui/common.dart';
-import 'item_details.dart';
+import 'media_viewer_page.dart';
 
 class VaultPage extends StatefulWidget {
   const VaultPage({super.key});
@@ -248,7 +248,15 @@ class _VaultPageState extends State<VaultPage> {
                   itemBuilder: (context, index) {
                     final item = items[index];
                     return GestureDetector(
-                      onTap: () => pushPage(context, ItemDetailsPage(item: item)),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          fullscreenDialog: true,
+                          builder: (_) => MediaViewerPage(
+                            items: items,
+                            initialIndex: index,
+                          ),
+                        ),
+                      ),
                       onLongPress: () => _itemMenu(item),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,

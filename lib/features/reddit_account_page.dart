@@ -3,8 +3,9 @@ import 'package:provider/provider.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../app.dart';
-import '../data/media_store.dart';
+import '../data/settings.dart';
 import '../reddit/reddit_account.dart';
+import '../reddit/saved_auto_sync.dart';
 import '../services/download_service.dart';
 import 'reddit_login_page.dart';
 
@@ -20,7 +21,6 @@ class _RedditAccountPageState extends State<RedditAccountPage> {
     final account = context.read<RedditAccount>();
     if (account.syncing) return;
     final downloads = context.read<DownloadService>();
-    final library = context.read<MediaStore>();
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -73,9 +73,7 @@ class _RedditAccountPageState extends State<RedditAccountPage> {
         enqueue: (url, title) async {
           await downloads.enqueue(url, title: title);
         },
-        isKnown: (url) =>
-            downloads.queue.items.any((item) => item.url == url) ||
-            library.library.any((item) => item.sourceUrl == url),
+        isKnown: downloads.isKnown,
         onProgress: (scanned, queued) {
           progress.value = 'Scanned $scanned saved posts\nQueued $queued media downloads';
         },
@@ -105,9 +103,22 @@ class _RedditAccountPageState extends State<RedditAccountPage> {
     if (mounted) showSnack(context, 'Reddit disconnected');
   }
 
+  String _autoStatus(BuildContext context, SavedAutoSync auto) {
+    if (auto.checking) return 'Checking your saved posts…';
+    final error = auto.lastError;
+    if (error != null) return 'Last check failed: $error';
+    final last = auto.lastCheck;
+    if (last == null) return 'Waiting for the first automatic check.';
+    final time = TimeOfDay.fromDateTime(last).format(context);
+    return 'Last check $time: ${auto.lastScanned} scanned, '
+        '${auto.lastQueued} queued.';
+  }
+
   @override
   Widget build(BuildContext context) {
     final account = context.watch<RedditAccount>();
+    final settings = context.watch<Settings>();
+    final auto = context.watch<SavedAutoSync>();
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -199,6 +210,35 @@ class _RedditAccountPageState extends State<RedditAccountPage> {
                 ],
               ),
             ),
+            const Divider(height: 32),
+            SwitchListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+              secondary: const Icon(Icons.autorenew_rounded),
+              title: const Text('Auto-download new saved media'),
+              subtitle: const Text(
+                'Checks your newest saved posts when redv opens and every 30 '
+                'minutes while it is open. Media already downloaded or queued '
+                'is skipped, so files are never overwritten.',
+                style: TextStyle(fontSize: 12),
+              ),
+              value: settings.autoDownloadSaved,
+              onChanged: settings.setAutoDownloadSaved,
+            ),
+            if (settings.autoDownloadSaved)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(72, 0, 20, 8),
+                child: Text(
+                  _autoStatus(context, auto),
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: auto.lastError == null
+                        ? theme.colorScheme.onSurface.withValues(alpha: 0.6)
+                        : theme.colorScheme.error,
+                  ),
+                ),
+              ),
             const Divider(height: 32),
             ListTile(
               leading: const Icon(Icons.logout_rounded),

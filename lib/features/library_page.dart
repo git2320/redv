@@ -12,7 +12,7 @@ import '../data/models.dart';
 import '../data/settings.dart';
 import '../services/vault_service.dart';
 import '../ui/common.dart';
-import 'item_details.dart';
+import 'media_viewer_page.dart';
 
 class LibraryPage extends StatefulWidget {
   const LibraryPage({super.key});
@@ -45,8 +45,9 @@ class _LibraryPageState extends State<LibraryPage> {
           (e.subreddit?.toLowerCase().contains(q) ?? false) ||
           e.tags.toLowerCase().contains(q));
     }
-    if (_filter == 'video') items = items.where((e) => e.kind == MediaKind.video || e.kind == MediaKind.gif);
+    if (_filter == 'video') items = items.where((e) => e.kind == MediaKind.video);
     if (_filter == 'image') items = items.where((e) => e.kind == MediaKind.image);
+    if (_filter == 'gif') items = items.where((e) => e.kind == MediaKind.gif);
     if (_filter == 'audio') items = items.where((e) => e.kind == MediaKind.audio);
     if (_collectionId != null) items = items.where((e) => e.collectionId == _collectionId);
 
@@ -301,7 +302,15 @@ class _LibraryPageState extends State<LibraryPage> {
                               if (_selecting) {
                                 _toggleSelection(item);
                               } else {
-                                pushPage(context, ItemDetailsPage(item: item));
+                                Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    fullscreenDialog: true,
+                                    builder: (_) => MediaViewerPage(
+                                      items: items,
+                                      initialIndex: index,
+                                    ),
+                                  ),
+                                );
                               }
                             },
                             onLongPress: () => _toggleSelection(item),
@@ -370,6 +379,7 @@ class _LibraryPageState extends State<LibraryPage> {
             'all': l.t('all'),
             'video': l.t('videos'),
             'image': l.t('images'),
+            'gif': l.t('gifs'),
             'audio': l.t('audio'),
           }.entries)
             Padding(

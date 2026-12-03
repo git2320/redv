@@ -23,21 +23,31 @@ available to everyone, and the full source is in this repository.
 
 ### Library
 
-- Responsive grid with search, sort and type filters.
+- Responsive grid with search, sort and type filters: All, Images, GIFs, Videos
+  and Audio.
+- Full-screen viewer: images, GIFs and videos fill the screen with no metadata.
+  Swipe left/right to move through the current filtered list, pinch to zoom
+  images, and tap once for minimal controls.
+- Video controls include scrub-to-seek, double-tap left/right for 10 seconds
+  back/forward, play/pause, mute, loop and 0.5×–2× speed.
 - Collections and tags for organizing media.
 - Multi-select actions: add to collection, tag, share, move to vault, trash.
-- Detail screen with an inline video player and full metadata.
+- Detail screen with metadata and tools, reachable from the viewer's info button.
 - Trash with restore and delete-forever.
 - Share, open with another app, or export files.
 
 ### Reddit account
 
 - Connect your Reddit account through Reddit's own login page inside redv.
-- Fetch every saved post and queue the media it contains.
+- Fetch every saved post and queue the media it contains, or use the
+  **Auto-download saved media** switch for the newest saves only.
+- Auto-download checks when redv opens, when it returns to the foreground and
+  every 30 minutes while it is open. It is off until you turn it on and can be
+  turned off at any time.
 - Galleries expand to all images, videos use the muxed fallback, and crossposts
   follow the parent post.
-- Already-downloaded media and previously synced posts are skipped, so syncing
-  again only adds what is new.
+- Media already in the library, vault, trash or queue is skipped, and a download
+  never overwrites an existing file. Syncing again only adds what is new.
 - The session cookie is encrypted on the device and used only to read your saved
   posts. redv never posts, votes or changes anything on your account.
 
@@ -47,6 +57,8 @@ available to everyone, and the full source is in this repository.
 - Files are sealed in 2 MB chunks, so large videos never have to fit in memory.
 - PIN unlock, a decoy PIN that opens an empty vault, and biometric unlock.
 - Move items in and out of the vault from the detail screen.
+- Optional **Auto-vault new media**: every new image, GIF and video goes straight
+  into the Vault as it downloads, with no manual selection. Audio is unaffected.
 
 ### Tools
 

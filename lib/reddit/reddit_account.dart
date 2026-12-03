@@ -109,15 +109,21 @@ class RedditAccount extends ChangeNotifier {
     return null;
   }
 
-  /// Walks every page of `/saved.json` and hands each media URL to [enqueue].
+  /// Walks pages of `/saved.json` and hands each media URL to [enqueue].
   ///
   /// [isKnown] lets the caller skip links already in the library or queue.
+  /// Set [stopWhenNoNew] for the automatic check: because Reddit lists newest
+  /// saves first, it can stop as soon as a page contains no unseen posts.
+  /// [maxPages] caps how much history one automatic check reads.
   Future<SavedSyncReport> syncSaved({
     required Future<void> Function(String url, String? title) enqueue,
     required bool Function(String url) isKnown,
     void Function(int scanned, int queued)? onProgress,
+    int? maxPages,
+    bool stopWhenNoNew = false,
   }) async {
     if (!connected) throw StateError('Connect your Reddit account first.');
+    if (_syncing) throw StateError('A saved-posts sync is already running.');
     _syncing = true;
     notifyListeners();
     try {
@@ -125,12 +131,14 @@ class RedditAccount extends ChangeNotifier {
       var scanned = 0;
       var queued = 0;
       var skipped = 0;
+      var pages = 0;
       String? after;
 
       while (true) {
         final page = await _fetchSavedPage(after);
         final data = (page['data'] as Map?)?.cast<String, dynamic>() ?? const <String, dynamic>{};
         final children = (data['children'] as List?) ?? const [];
+        var newPostsOnPage = 0;
 
         for (final raw in children) {
           if (raw is! Map || raw['kind'] != 't3') continue;
@@ -139,10 +147,12 @@ class RedditAccount extends ChangeNotifier {
           scanned++;
 
           final id = (post['name'] ?? post['id'])?.toString();
-          if (id != null && seen.contains(id)) {
+          final isNew = id == null || !seen.contains(id);
+          if (!isNew) {
             skipped++;
             continue;
           }
+          newPostsOnPage++;
 
           var added = 0;
           for (final url in savedMediaUrls(post)) {
@@ -153,14 +163,19 @@ class RedditAccount extends ChangeNotifier {
             await enqueue(url, post['title'] as String?);
             added++;
           }
-          if (added > 0 && id != null) seen.add(id);
+          // Remember text-only posts too, so an automatic check can stop at a
+          // page it has already processed instead of scanning it again.
+          if (id != null) seen.add(id);
           queued += added;
           if (added == 0) skipped++;
         }
 
+        pages++;
         onProgress?.call(scanned, queued);
         after = data['after'] as String?;
         if (after == null || after.isEmpty) break;
+        if (stopWhenNoNew && newPostsOnPage == 0) break;
+        if (maxPages != null && maxPages > 0 && pages >= maxPages) break;
         await Future<void>.delayed(const Duration(milliseconds: 700));
       }
 

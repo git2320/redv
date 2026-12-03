@@ -14,6 +14,7 @@ import '../data/media_store.dart';
 import '../data/settings.dart';
 import '../reddit/reddit_account.dart';
 import '../services/backup_service.dart';
+import '../services/vault_service.dart';
 import '../ui/common.dart';
 import 'library_page.dart';
 import 'reddit_account_page.dart';
@@ -95,6 +96,18 @@ class SettingsPage extends StatelessWidget {
                 : 'Connect to fetch your saved posts',
             onTap: () => pushPage(context, const RedditAccountPage()),
           ),
+          SwitchListTile(
+            secondary: const Icon(Icons.autorenew_rounded),
+            title: const Text('Auto-download saved media'),
+            subtitle: Text(
+              account.connected
+                  ? 'Fetch new saved images and videos when redv opens'
+                  : 'Connect Reddit first; this applies after you connect',
+              style: const TextStyle(fontSize: 12),
+            ),
+            value: settings.autoDownloadSaved,
+            onChanged: settings.setAutoDownloadSaved,
+          ),
           SectionHeader(l.t('settings_backup')),
           SwitchListTile(
             secondary: const Icon(Icons.cloud_upload_outlined),
@@ -122,6 +135,22 @@ class SettingsPage extends StatelessWidget {
             subtitle: 'PIN, decoy PIN, biometrics',
             color: AppTheme.vault,
             onTap: () => showSnack(context, 'Open the Vault tab to manage it'),
+          ),
+          SwitchListTile(
+            secondary: const Icon(Icons.move_to_inbox_rounded),
+            title: const Text('Auto-vault new media'),
+            subtitle: const Text(
+              'New images, GIFs and videos go straight to the Vault',
+              style: TextStyle(fontSize: 12),
+            ),
+            value: settings.autoVaultNewMedia,
+            onChanged: (value) async {
+              if (value && !context.read<VaultService>().hasPin) {
+                showSnack(context, 'Set a Vault PIN first, in the Vault tab.');
+                return;
+              }
+              await settings.setAutoVaultNewMedia(value);
+            },
           ),
           SectionHeader(l.t('settings_about')),
           SectionTile(
