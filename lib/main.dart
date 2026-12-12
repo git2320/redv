@@ -20,6 +20,9 @@ import 'services/download_service.dart';
 import 'services/thumbnail_service.dart';
 import 'services/tools_service.dart';
 import 'services/vault_service.dart';
+import 'x/x_account.dart';
+import 'x/x_client.dart';
+import 'x/x_history.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -38,6 +41,11 @@ Future<void> main() async {
   final account = RedditAccount();
   await account.load();
   final reddit = RedditClient(account: account);
+  final xAccount = XAccount();
+  await xAccount.load();
+  final xClient = XClient();
+  final xHistory = XHistoryStore(db);
+  await xHistory.load();
   final vault = VaultService();
   await vault.init();
   final downloads = DownloadService(
@@ -45,6 +53,7 @@ Future<void> main() async {
     library: media,
     settings: settings,
     reddit: reddit,
+    x: xClient,
     vault: vault,
   );
   final tools = ToolsService(settings);
@@ -70,6 +79,9 @@ Future<void> main() async {
         ChangeNotifierProvider.value(value: account),
         ChangeNotifierProvider.value(value: autoSync),
         Provider.value(value: reddit),
+        ChangeNotifierProvider.value(value: xAccount),
+        ChangeNotifierProvider.value(value: xHistory),
+        Provider.value(value: xClient),
       ],
       child: const RedvApp(),
     ),

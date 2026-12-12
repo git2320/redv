@@ -380,13 +380,17 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
                       Chip(
                         visualDensity: VisualDensity.compact,
                         avatar: const Icon(Icons.tag_rounded, size: 15),
-                        label: Text('r/${live.subreddit}'),
+                        label: Text(live.subreddit == 'X'
+                            ? 'X'
+                            : 'r/${live.subreddit}'),
                       ),
                     if (live.author != null)
                       Chip(
                         visualDensity: VisualDensity.compact,
                         avatar: const Icon(Icons.person_outline_rounded, size: 15),
-                        label: Text('u/${live.author}'),
+                        label: Text(live.subreddit == 'X'
+                            ? '@${live.author}'
+                            : 'u/${live.author}'),
                       ),
                   ],
                 ),

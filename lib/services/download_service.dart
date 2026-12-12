@@ -17,6 +17,7 @@ import '../data/queue_store.dart';
 import '../data/settings.dart';
 import '../reddit/link_parser.dart';
 import '../reddit/reddit_client.dart';
+import '../x/x_client.dart';
 import 'thumbnail_service.dart';
 import 'vault_service.dart';
 
@@ -28,6 +29,7 @@ class DownloadService extends ChangeNotifier {
     required this.library,
     required this.settings,
     required this.reddit,
+    required this.x,
     required this.vault,
   }) {
     _dio = Dio(BaseOptions(
@@ -42,6 +44,7 @@ class DownloadService extends ChangeNotifier {
   final MediaStore library;
   final Settings settings;
   final RedditClient reddit;
+  final XClient x;
   final VaultService vault;
 
   late final Dio _dio;
@@ -202,7 +205,9 @@ class DownloadService extends ChangeNotifier {
         throw RedditException('Wi-Fi only is on. Connect to Wi-Fi or turn the setting off.');
       }
 
-      final resolved = await reddit.resolve(item.url);
+      final resolved = XClient.isXHost(item.url) || XClient.isTwimgHost(item.url)
+          ? await x.resolve(item.url)
+          : await reddit.resolve(item.url);
       final displayTitle = (item.title.trim().isEmpty || item.title == 'Queued download')
           ? resolved.title
           : item.title;
@@ -370,9 +375,11 @@ class DownloadService extends ChangeNotifier {
       AppLogger.log('download', '${item.url}: $e');
       final message = e is RedditException
           ? e.message
-          : e is DioException && CancelToken.isCancel(e)
-              ? 'Canceled'
-              : 'Download failed';
+          : e is XException
+              ? e.message
+              : e is DioException && CancelToken.isCancel(e)
+                  ? 'Canceled'
+                  : 'Download failed';
       final canceled = e is DioException && CancelToken.isCancel(e);
       await queue.update(current.copyWith(
         status: canceled ? QueueStatus.canceled : QueueStatus.failed,
@@ -390,6 +397,12 @@ class DownloadService extends ChangeNotifier {
   Map<String, String> _headersFor(String url) {
     if (LinkParser.isRedditHost(url) || LinkParser.isVreddit(url)) {
       return {'User-Agent': AppConfig.userAgent};
+    }
+    if (XClient.isXHost(url) || XClient.isTwimgHost(url)) {
+      return {
+        'User-Agent': AppConfig.userAgent,
+        'Referer': 'https://x.com/',
+      };
     }
     return const {};
   }

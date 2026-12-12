@@ -1,9 +1,9 @@
 # redv
 
-**redv** is a free, open-source Reddit media library for Android. Save videos,
-images and galleries from Reddit posts and direct media links, organize them in a
-searchable library, protect private files in an encrypted vault, and edit them
-with built-in FFmpeg tools.
+**redv** is a free, open-source Reddit and X (Twitter) media library for Android.
+Save videos, images and galleries from Reddit posts, X posts and direct media
+links, organize them in a searchable library, protect private files in an
+encrypted vault, and edit them with built-in FFmpeg tools.
 
 There are no subscriptions, paywalls, ads or locked features. Everything is
 available to everyone, and the full source is in this repository.
@@ -13,8 +13,9 @@ available to everyone, and the full source is in this repository.
 ### Capture and download
 
 - Paste one link or a whole list of links; every URL is queued.
-- Share a link to redv from any app, or open Reddit/media links directly.
+- Share a link to redv from any app, or open Reddit, X or media links directly.
 - Resolve Reddit posts, galleries, `i.redd.it` images and `v.redd.it` videos.
+- Resolve X posts into their original photos, highest-bitrate MP4s and GIFs.
 - Download direct media: MP4, WebM, MOV, MKV, JPG, PNG, WebP, GIF, MP3, M4A,
   AAC and WAV.
 - Mux Reddit DASH video and audio into a single MP4 with FFmpeg.
@@ -57,6 +58,21 @@ available to everyone, and the full source is in this repository.
 - The session cookie is encrypted on the device and used only to read your saved
   posts. redv never posts, votes or changes anything on your account.
 
+### X (Twitter) account
+
+- Connect X through X's own login page inside redv.
+- Import every photo, GIF and video from your own media page, your likes or your
+  bookmarks. redv scrolls the page inside a cookie-backed WebView, resolves each
+  post through X's public embed data and queues the direct files.
+- Photos are saved at original size, videos at the highest MP4 bitrate, and
+  animated GIFs are kept as GIF media in the library.
+- Posts already imported are remembered in an X import history and skipped next
+  time, so running an import again only adds new media.
+- The history lists every imported file with its author, type and live queue or
+  download status. Failed items can be retried, and the post can be opened on X.
+- The X session is encrypted on the device and used only to open the media
+  pages you choose. redv never posts, likes or changes anything on your account.
+
 ### Vault
 
 - AES-256-GCM encryption with a random key held in Keystore-backed storage.
@@ -89,7 +105,8 @@ available to everyone, and the full source is in this repository.
 - **Tools** — MP3 extraction, compression, trimming, GIF→MP4 and MP4 conversion.
 - **Vault** — PIN pad, biometrics, decoy PIN and encrypted storage.
 - **Settings** — appearance, language, download folder, Wi-Fi-only mode, quality,
-  storage, trash, Reddit account and saved-post sync, backup and restore.
+  storage, trash, Reddit account and saved-post sync, X account and media import,
+  backup and restore.
 
 ## Build
 

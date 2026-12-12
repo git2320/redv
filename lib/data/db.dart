@@ -15,9 +15,10 @@ class AppDb {
     final path = p.join(dir.path, 'redv.db');
     final db = await openDatabase(
       path,
-      version: 1,
+      version: 2,
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: _create,
+      onUpgrade: _upgrade,
     );
     _db = db;
     return db;
@@ -68,6 +69,45 @@ class AppDb {
         error TEXT,
         created INTEGER NOT NULL,
         kind TEXT
+      )
+    ''');
+
+    await _createXHistory(db);
+  }
+
+  Future<void> _upgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      await _createXHistory(db);
+    }
+  }
+
+  Future<void> _createXHistory(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS x_history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        tweetId TEXT NOT NULL,
+        source TEXT NOT NULL DEFAULT 'media',
+        author TEXT,
+        title TEXT,
+        tweetUrl TEXT,
+        mediaUrl TEXT NOT NULL,
+        thumbUrl TEXT,
+        kind TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'queued',
+        account TEXT,
+        created INTEGER NOT NULL,
+        UNIQUE(tweetId, mediaUrl)
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_x_history_created ON x_history(created DESC)',
+    );
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS x_seen (
+        tweetId TEXT PRIMARY KEY,
+        source TEXT NOT NULL,
+        account TEXT,
+        created INTEGER NOT NULL
       )
     ''');
   }

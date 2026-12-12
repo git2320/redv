@@ -4,8 +4,8 @@ class AppConfig {
 
   static const String appName = 'redv';
   static const String packageId = 'com.redv';
-  static const String version = '1.7.1';
-  static const String tagline = 'Your Reddit media library';
+  static const String version = '1.8.0';
+  static const String tagline = 'Your Reddit and X media library';
 
   /// Optional Reddit "installed app" client id. When empty, post resolution
   /// falls back to public JSON and direct media links keep working.

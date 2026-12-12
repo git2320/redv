@@ -51,7 +51,12 @@ class _AddLinkFormState extends State<_AddLinkForm> {
     final text = _controller.text.trim();
     final l = L10n.of(context);
     if (text.isEmpty) return;
-    if (!text.startsWith('http') && !text.contains('reddit.') && !text.contains('redd.it')) {
+    if (!text.startsWith('http') &&
+        !text.contains('reddit.') &&
+        !text.contains('redd.it') &&
+        !text.contains('x.com') &&
+        !text.contains('twitter.com') &&
+        !text.contains('twimg.com')) {
       showSnack(widget.parentContext, l.t('not_a_link'));
       return;
     }

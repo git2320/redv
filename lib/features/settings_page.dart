@@ -19,6 +19,8 @@ import '../services/background_sync.dart';
 import '../services/backup_service.dart';
 import '../services/vault_service.dart';
 import '../ui/common.dart';
+import '../x/x_account.dart';
+import '../x/x_account_page.dart';
 import 'library_page.dart';
 import 'reddit_account_page.dart';
 
@@ -31,6 +33,7 @@ class SettingsPage extends StatelessWidget {
     final settings = context.watch<Settings>();
     final store = context.watch<MediaStore>();
     final account = context.watch<RedditAccount>();
+    final xAccount = context.watch<XAccount>();
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -144,6 +147,17 @@ class SettingsPage extends StatelessWidget {
               await settings.setBackgroundSavedSync(value);
               await configureBackgroundSavedSync(value);
             },
+          ),
+          SectionHeader('X (Twitter) account'),
+          SectionTile(
+            icon: Icons.alternate_email_rounded,
+            title: 'X account',
+            subtitle: xAccount.connected
+                ? (xAccount.username == null || xAccount.username!.isEmpty
+                    ? 'Connected'
+                    : '@${xAccount.username}')
+                : 'Connect to import media from your account',
+            onTap: () => pushPage(context, const XAccountPage()),
           ),
           SectionHeader(l.t('settings_backup')),
           SwitchListTile(
@@ -352,7 +366,7 @@ class SettingsPage extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Your Reddit media library.', style: TextStyle(fontSize: 13)),
+            const Text('Your Reddit and X media library.', style: TextStyle(fontSize: 13)),
             const SizedBox(height: 12),
             Text('Version ${AppConfig.version} · ${AppConfig.packageId}',
                 style: const TextStyle(fontSize: 12)),
@@ -370,7 +384,7 @@ class SettingsPage extends StatelessWidget {
               onTap: () => launchUrl(Uri.parse(AppConfig.termsUrl), mode: LaunchMode.externalApplication),
             ),
             const Text(
-              'redv is an independent, from-scratch client. It is not affiliated with Reddit.',
+              'redv is an independent, from-scratch client. It is not affiliated with Reddit or X.',
               style: TextStyle(fontSize: 11, height: 1.4),
             ),
           ],
