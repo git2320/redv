@@ -68,6 +68,9 @@ jobs:
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
+        # Artifact storage is capped on the free plan. The tag release below is
+        # the real delivery path, so a full quota must not fail the build.
+        continue-on-error: true
         with:
           name: redv-apk
           path: |
@@ -78,6 +81,7 @@ jobs:
 
       - name: Upload AAB
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: redv-aab
           path: out/redv.aab
@@ -93,4 +97,5 @@ jobs:
             out/redv.aab
             out/SHA256SUMS.txt
             out/INSTALL.txt
+          prerelease: ${{ contains(github.ref_name, '-') }}
           generate_release_notes: true
