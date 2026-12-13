@@ -1,0 +1,40 @@
+name: Feature request
+description: Suggest an improvement for redv
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: Describe the situation, not only the button you want.
+      placeholder: When I import a large likes page, I cannot tell which posts still need downloading.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Suggested solution
+      description: Optional. How would you like it to work?
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Downloads and queue
+        - Library and viewer
+        - X (Twitter)
+        - Reddit
+        - Vault
+        - Tools
+        - Backup and settings
+        - Other
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before posting
+      options:
+        - label: I searched existing issues for the same idea.
+          required: true
