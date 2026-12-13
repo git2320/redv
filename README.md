@@ -1,5 +1,17 @@
 # redv
 
+<img src="docs/banner.png" alt="redv — Reddit and X media library for Android" width="100%">
+
+[![Build](https://github.com/git2320/redv/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/git2320/redv/actions/workflows/build.yml)
+[![Latest release](https://img.shields.io/github/v/release/git2320/redv)](https://github.com/git2320/redv/releases/latest)
+[![License: MIT](https://img.shields.io/github/license/git2320/redv)](LICENSE)
+[![Platform: Android](https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white)](#install)
+[![Made with Flutter](https://img.shields.io/badge/Flutter-3.50-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
+
+**[Download the APK](https://github.com/git2320/redv/releases/latest)** ·
+[Features](#features) · [Install](#install) · [Build](#build) ·
+[Changelog](CHANGELOG.md) · [Privacy](PRIVACY.md)
+
 **redv** is a free, open-source Reddit and X (Twitter) media library for Android.
 Save videos, images and galleries from Reddit posts, X posts and direct media
 links, organize them in a searchable library, protect private files in an
@@ -7,6 +19,19 @@ encrypted vault, and edit them with built-in FFmpeg tools.
 
 There are no subscriptions, paywalls, ads or locked features. Everything is
 available to everyone, and the full source is in this repository.
+
+## Install
+
+1. Open the [latest release](https://github.com/git2320/redv/releases/latest).
+2. Download the APK for your phone:
+   - `redv-arm64-v8a.apk` — most modern phones
+   - `redv-armeabi-v7a.apk` — older 32-bit phones
+   - `redv-x86_64.apk` — emulators and x86 tablets
+3. Open the downloaded APK and allow installs from your browser or file manager
+   when Android asks. Android 7.0 or newer is required.
+
+The release also includes a `.aab` for store publishing and `SHA256SUMS.txt` so
+you can verify the download.
 
 ## Features
 
@@ -41,6 +66,8 @@ available to everyone, and the full source is in this repository.
 - Multi-select actions: add to collection, tag, share, move to vault, trash.
 - Detail screen with metadata and tools, reachable from the viewer's info button.
 - Trash with restore and delete-forever.
+- **Find duplicates** by file content, then select all extra copies at once and
+  move them to Trash while keeping one copy of each file.
 - Share, open with another app, or export files.
 
 ### Reddit account
@@ -204,6 +231,15 @@ lib/
   the session cookie is stored with `flutter_secure_storage` and used to page
   through `/saved.json`. Media URLs are extracted from each saved post and queued
   like any other link.
+
+## Contributing
+
+Bug reports and pull requests are welcome. Open an issue with your Android
+version, the app build and the link or page that caused the problem. See
+[CONTRIBUTING.md](CONTRIBUTING.md) for the short version of the workflow.
+
+If redv is useful to you, **star the repository** — it helps other people find
+the project.
 
 ## Privacy
 

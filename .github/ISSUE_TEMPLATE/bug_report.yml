@@ -1,0 +1,58 @@
+name: Bug report
+description: Something in redv does not work as expected
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please do not include private media, cookies or
+        account details.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you expect, and what did redv do instead?
+      placeholder: I opened a gallery post and only the first image downloaded.
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: Link or page
+      description: The Reddit or X link, or the screen you were on.
+      placeholder: https://x.com/user/status/123
+  - type: input
+    id: version
+    attributes:
+      label: redv version
+      description: Shown in Settings, or use the release tag you installed.
+      placeholder: 1.8.0
+    validations:
+      required: true
+  - type: input
+    id: android
+    attributes:
+      label: Android version and phone
+      placeholder: Android 15, Pixel 8
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Library
+        2. Tap Find duplicates
+        3. Select all and remove
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before posting
+      options:
+        - label: I searched existing issues for the same problem.
+          required: true
+        - label: I removed private information from screenshots and logs.
+          required: true
