@@ -8,6 +8,7 @@ import '../data/db.dart';
 import '../data/media_store.dart';
 import '../data/queue_store.dart';
 import '../data/settings.dart';
+import '../pinterest/pinterest_client.dart';
 import '../reddit/reddit_account.dart';
 import '../reddit/reddit_client.dart';
 import '../x/x_client.dart';
@@ -59,6 +60,7 @@ Future<void> runSavedSync() async {
     settings: settings,
     reddit: reddit,
     x: XClient(),
+    pinterest: PinterestClient(),
     vault: vault,
   );
 

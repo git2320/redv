@@ -63,7 +63,7 @@ class _PinterestLoginPageState extends State<PinterestLoginPage> {
   Future<String?> _readUsername() async {
     try {
       final value = await _controller.runJavaScriptReturningResult(_usernameJs);
-      var name = value?.toString() ?? '';
+      var name = value.toString();
       if (name.startsWith('"') && name.endsWith('"')) {
         try {
           final decoded = jsonDecode(name);
