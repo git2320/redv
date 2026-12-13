@@ -132,6 +132,55 @@ class XClient {
   static String tweetUrl(String author, String id) =>
       'https://x.com/${author.isEmpty ? 'i' : author}/status/$id';
 
+  /// Stable key for a post, so x.com, twitter.com, mobile and `/i/status`
+  /// links to the same tweet compare as equal.
+  static String postKey(String url) {
+    final id = extractTweetId(url.trim());
+    return id == null ? url.trim() : 'x:$id';
+  }
+
+  static bool isSamePost(String a, String b) {
+    final left = postKey(a);
+    return left.isNotEmpty && left == postKey(b);
+  }
+
+  /// Stable key for a direct media file.
+  ///
+  /// Photos on pbs.twimg.com are the same file regardless of the `name`
+  /// size suffix, so they are normalised to the original size. Video URLs are
+  /// already unique per variant and are kept as-is minus the fragment.
+  static String mediaKey(String url) {
+    final value = url.trim();
+    if (value.isEmpty) return '';
+    final uri = Uri.tryParse(value);
+    if (uri == null) return value;
+    final host = uri.host.toLowerCase();
+    if (host == 'pbs.twimg.com') {
+      final format = uri.queryParameters['format'];
+      final hasImageExtension = RegExp(
+        r'\.(?:jpe?g|png|gif|webp)$',
+        caseSensitive: false,
+      ).hasMatch(uri.path);
+      return uri
+          .replace(
+            queryParameters: {
+              // When the path already ends in an image extension, the format
+              // query is only a duplicate hint and is dropped. Otherwise it
+              // identifies the real file type.
+              if (!hasImageExtension && format != null && format.isNotEmpty)
+                'format': format,
+              'name': 'orig',
+            },
+            fragment: '',
+          )
+          .toString();
+    }
+    if (host == 'video.twimg.com' || host == 'abs.twimg.com') {
+      return uri.replace(fragment: '').toString();
+    }
+    return uri.replace(fragment: '').toString();
+  }
+
   /// Resolves an X post or a direct twimg file into the generic download model.
   Future<ResolvedMedia> resolve(String rawInput) async {
     final input = LinkParser.extractUrl(rawInput) ?? rawInput.trim();

@@ -43,6 +43,45 @@ void main() {
       expect(XClient.isTwimgHost('https://pbs.twimg.com/media/a.jpg'), isTrue);
       expect(XClient.isTwimgHost('https://x.com/NASA'), isFalse);
     });
+
+    test('treats different link forms of one post as the same', () {
+      const x = 'https://x.com/NASA/status/2130037478379663637?s=20';
+      const twitter =
+          'https://twitter.com/i/web/status/2130037478379663637';
+      const app = 'https://x.com/i/status/2130037478379663637';
+      expect(XClient.postKey(x), 'x:2130037478379663637');
+      expect(XClient.isSamePost(x, twitter), isTrue);
+      expect(XClient.isSamePost(x, app), isTrue);
+      expect(
+        XClient.isSamePost(
+          x,
+          'https://x.com/NASA/status/9999999999999999999',
+        ),
+        isFalse,
+      );
+    });
+
+    test('normalizes photo sizes to one media key', () {
+      expect(
+        XClient.mediaKey(
+          'https://pbs.twimg.com/media/HY9oPZjW8AA6ZJJ?format=jpg&name=small',
+        ),
+        'https://pbs.twimg.com/media/HY9oPZjW8AA6ZJJ?format=jpg&name=orig',
+      );
+      expect(
+        XClient.mediaKey('https://pbs.twimg.com/media/abc.jpg'),
+        'https://pbs.twimg.com/media/abc.jpg?name=orig',
+      );
+      expect(
+        XClient.mediaKey('https://pbs.twimg.com/media/one.png?name=orig'),
+        'https://pbs.twimg.com/media/one.png?name=orig',
+      );
+      expect(
+        XClient.mediaKey('https://video.twimg.com/tweet_video/abc.mp4'),
+        'https://video.twimg.com/tweet_video/abc.mp4',
+      );
+      expect(XClient.mediaKey(''), isEmpty);
+    });
   });
 
   group('X syndication', () {

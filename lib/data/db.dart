@@ -15,7 +15,7 @@ class AppDb {
     final path = p.join(dir.path, 'redv.db');
     final db = await openDatabase(
       path,
-      version: 2,
+      version: 3,
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: _create,
       onUpgrade: _upgrade,
@@ -34,6 +34,7 @@ class AppDb {
         subreddit TEXT,
         author TEXT,
         source TEXT,
+        mediaUrl TEXT,
         kind TEXT NOT NULL,
         size INTEGER NOT NULL DEFAULT 0,
         duration INTEGER NOT NULL DEFAULT 0,
@@ -49,6 +50,7 @@ class AppDb {
     await db.execute('CREATE INDEX idx_media_created ON media(created DESC)');
     await db.execute('CREATE INDEX idx_media_collection ON media(collectionId)');
     await db.execute('CREATE INDEX idx_media_vaulted ON media(vaulted)');
+    await db.execute('CREATE INDEX idx_media_mediaurl ON media(mediaUrl)');
 
     await db.execute('''
       CREATE TABLE collections (
@@ -78,6 +80,12 @@ class AppDb {
   Future<void> _upgrade(Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2) {
       await _createXHistory(db);
+    }
+    if (oldVersion < 3) {
+      // Stores the direct media URL so the same photo or video is not saved
+      // again when it shows up under another post or tweet.
+      await db.execute('ALTER TABLE media ADD COLUMN mediaUrl TEXT');
+      await db.execute('CREATE INDEX IF NOT EXISTS idx_media_mediaurl ON media(mediaUrl)');
     }
   }
 

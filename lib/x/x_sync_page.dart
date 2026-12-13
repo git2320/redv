@@ -304,10 +304,20 @@ class _XSyncPageState extends State<XSyncPage> {
             _skipped++;
           } else {
             final inLibrary = library.all.any(
-              (item) => item.sourceUrl == post.url,
+              (item) => XClient.isSamePost(item.sourceUrl ?? '', post.url),
             );
             final known = inLibrary || downloads.isKnown(post.url);
-            if (!known) {
+            var allKnown = post.media.isNotEmpty;
+            final mediaSaved = <String, bool>{};
+            for (final media in post.media) {
+              final saved = downloads.knowsMedia(media.url) ||
+                  history.hasMediaUrl(media.url);
+              mediaSaved[media.url] = saved;
+              if (!saved) allKnown = false;
+            }
+            // A post whose media is already saved under another post does not
+            // need a second queue entry.
+            if (!known && !allKnown) {
               await downloads.enqueue(post.url, title: post.title);
               _queuedPosts++;
             }
@@ -325,7 +335,9 @@ class _XSyncPageState extends State<XSyncPage> {
                   mediaUrl: media.url,
                   thumbUrl: media.thumbUrl,
                   kind: media.kind,
-                  status: inLibrary ? 'saved' : 'queued',
+                  status: (known || mediaSaved[media.url] == true)
+                      ? 'saved'
+                      : 'queued',
                   account: accountName,
                   createdAt: stamp + index,
                 ),

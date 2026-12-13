@@ -151,6 +151,7 @@ class L10n {
     'tool_failed': 'Conversion failed',
     'add_link_title': 'Add media',
     'download_started': 'Added to queue',
+    'already_saved': 'Already in your library or queue.',
     'not_a_link': 'Paste a Reddit or X post, or a direct media link.',
     'reddit_failed': 'Could not reach Reddit for this link. Check your connection and try again.',
     'settled': 'Finished',

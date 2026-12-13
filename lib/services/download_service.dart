@@ -50,20 +50,41 @@ class DownloadService extends ChangeNotifier {
   late final Dio _dio;
   final Map<int, CancelToken> _tokens = {};
   final Set<int> _runningIds = {};
+
+  /// Media URLs claimed by a running download, so two queued posts that share
+  /// the same photo or clip cannot save it twice at the same time.
+  final Set<String> _claimedMedia = {};
   bool _pumping = false;
   int _lastProgressTick = 0;
 
   bool get isBusy => _runningIds.isNotEmpty || _pumping;
 
+  static String _postKey(String url) {
+    final value = url.trim();
+    return XClient.isXHost(value) ? XClient.postKey(value) : value;
+  }
+
   /// True when [url] is already queued, downloaded or kept in the vault/trash.
   ///
   /// Saved-post sync uses this to avoid downloading the same media twice and
-  /// to avoid creating a second file beside an existing one.
+  /// to avoid creating a second file beside an existing one. X links are
+  /// compared by tweet id, so x.com, twitter.com and `/i/status` forms of the
+  /// same post count as one.
   bool isKnown(String url) {
     final value = url.trim();
     if (value.isEmpty) return false;
-    return queue.items.any((item) => item.url == value) ||
-        library.all.any((item) => item.sourceUrl == value);
+    final key = _postKey(value);
+    return queue.items.any((item) => _postKey(item.url) == key) ||
+        library.all.any(
+          (item) => _postKey(item.sourceUrl ?? '') == key,
+        );
+  }
+
+  /// True when the direct media file at [url] is already saved or downloading.
+  bool knowsMedia(String url) {
+    final key = XClient.mediaKey(url);
+    if (key.isEmpty) return false;
+    return _claimedMedia.contains(key) || library.knowsMedia(key);
   }
 
   /// Queues every link found in [input]. Returns how many were queued.
@@ -72,8 +93,26 @@ class DownloadService extends ChangeNotifier {
     final candidates = urls.isEmpty ? [input.trim()] : urls;
     var queued = 0;
     for (final url in candidates) {
-      if (url.isEmpty) continue;
-      await queue.add(url, title ?? 'Queued download');
+      final value = url.trim();
+      if (value.isEmpty) continue;
+      final key = _postKey(value);
+      final inLibrary = library.all.any(
+        (item) => _postKey(item.sourceUrl ?? '') == key,
+      );
+      final pending = queue.items.any(
+        (item) =>
+            _postKey(item.url) == key &&
+            item.status != QueueStatus.failed &&
+            item.status != QueueStatus.canceled,
+      );
+      // A failed or canceled entry may be retried, but a saved file, an
+      // active download or an already finished queue entry is not queued
+      // again. This is what stopped repeated X imports from stacking copies.
+      if (inLibrary || pending) continue;
+      if (XClient.isTwimgHost(value) && library.knowsMedia(XClient.mediaKey(value))) {
+        continue;
+      }
+      await queue.add(value, title ?? 'Queued download');
       queued++;
     }
     notifyListeners();
@@ -194,6 +233,7 @@ class DownloadService extends ChangeNotifier {
     final token = CancelToken();
     _tokens[id] = token;
     final tempFiles = <File>[];
+    final claimedMedia = <String>{};
     try {
       await queue.update(current.copyWith(
         status: QueueStatus.resolving,
@@ -224,6 +264,20 @@ class DownloadService extends ChangeNotifier {
         var index = 0;
         for (final imageUrl in resolved.images) {
           index++;
+          final mediaKey = XClient.mediaKey(imageUrl);
+          if (mediaKey.isNotEmpty && knowsMedia(imageUrl)) {
+            // The same photo was already saved from another post or tweet.
+            if (resolved.images.length > 1) {
+              await queue.update(current.copyWith(
+                progress: 0.2 + 0.8 * index / resolved.images.length,
+              ));
+            }
+            continue;
+          }
+          if (mediaKey.isNotEmpty) {
+            _claimedMedia.add(mediaKey);
+            claimedMedia.add(mediaKey);
+          }
           final ext = _extensionFor(imageUrl, '.jpg');
           final target = uniquePath(
             settings.downloadDir,
@@ -246,6 +300,7 @@ class DownloadService extends ChangeNotifier {
             subreddit: resolved.subreddit,
             author: resolved.author,
             sourceUrl: item.url,
+            mediaUrl: mediaKey.isEmpty ? null : mediaKey,
             kind: MediaKind.image,
             sizeBytes: await file.length(),
             createdAt: stamp + index,
@@ -254,13 +309,34 @@ class DownloadService extends ChangeNotifier {
             await queue.update(current.copyWith(progress: 0.2 + 0.8 * index / resolved.images.length));
           }
         }
-        await queue.update(current.copyWith(status: QueueStatus.done, progress: 1));
+        await queue.update(current.copyWith(
+          status: QueueStatus.done,
+          progress: 1,
+          title: displayTitle,
+          clearError: true,
+        ));
         return;
       }
 
       final videoUrl = resolved.videoUrl;
       if (videoUrl == null) {
         throw RedditException('No downloadable media was found at this link.');
+      }
+
+      final videoKey = XClient.mediaKey(videoUrl);
+      if (videoKey.isNotEmpty && knowsMedia(videoUrl)) {
+        // Already saved from another post; do not download the same clip again.
+        await queue.update(current.copyWith(
+          status: QueueStatus.done,
+          progress: 1,
+          title: displayTitle,
+          clearError: true,
+        ));
+        return;
+      }
+      if (videoKey.isNotEmpty) {
+        _claimedMedia.add(videoKey);
+        claimedMedia.add(videoKey);
       }
 
       final videoExt = resolved.kind == MediaKind.audio ? _extensionFor(videoUrl, '.mp3') : '.mp4';
@@ -357,6 +433,7 @@ class DownloadService extends ChangeNotifier {
         subreddit: resolved.subreddit,
         author: resolved.author,
         sourceUrl: item.url,
+        mediaUrl: videoKey.isEmpty ? null : videoKey,
         kind: resolved.kind,
         sizeBytes: await file.length(),
         durationMs: resolved.durationMs,
@@ -386,6 +463,7 @@ class DownloadService extends ChangeNotifier {
         error: message,
       ));
     } finally {
+      _claimedMedia.removeAll(claimedMedia);
       for (final file in tempFiles) {
         try {
           if (await file.exists()) await file.delete();

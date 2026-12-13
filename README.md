@@ -67,7 +67,9 @@ available to everyone, and the full source is in this repository.
 - Photos are saved at original size, videos at the highest MP4 bitrate, and
   animated GIFs are kept as GIF media in the library.
 - Posts already imported are remembered in an X import history and skipped next
-  time, so running an import again only adds new media.
+  time, so running an import again only adds new media. Photos and videos are
+  also matched by their direct file URL, so the same file is not saved again
+  when it appears under another post, retweet or x.com/twitter.com link.
 - The history lists every imported file with its author, type and live queue or
   download status. Failed items can be retried, and the post can be opened on X.
 - The X session is encrypted on the device and used only to open the media

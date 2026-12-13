@@ -3,6 +3,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../data/db.dart';
 import '../data/models.dart';
+import 'x_client.dart';
 
 /// One media file discovered by an X (Twitter) account import.
 class XHistoryItem {
@@ -77,6 +78,9 @@ class XHistoryStore extends ChangeNotifier {
   final List<XHistoryItem> _items = [];
   final Set<String> _seen = {};
   final Set<String> _tweetIds = {};
+
+  /// Canonical direct media URLs already recorded, across every post.
+  final Set<String> _mediaKeys = {};
   bool _loaded = false;
 
   bool get isLoaded => _loaded;
@@ -101,6 +105,13 @@ class XHistoryStore extends ChangeNotifier {
     _tweetIds
       ..clear()
       ..addAll(_items.map((e) => e.tweetId).where((id) => id.isNotEmpty));
+    _mediaKeys
+      ..clear()
+      ..addAll(
+        _items
+            .map((e) => XClient.mediaKey(e.mediaUrl))
+            .where((key) => key.isNotEmpty),
+      );
     _loaded = true;
     notifyListeners();
   }
@@ -115,6 +126,12 @@ class XHistoryStore extends ChangeNotifier {
   bool hasMedia(String tweetId, String mediaUrl) =>
       _items.any((e) => e.tweetId == tweetId && e.mediaUrl == mediaUrl);
 
+  /// True when the same direct media file was imported under any post.
+  bool hasMediaUrl(String mediaUrl) {
+    final key = XClient.mediaKey(mediaUrl);
+    return key.isNotEmpty && _mediaKeys.contains(key);
+  }
+
   Future<bool> add(XHistoryItem item) async {
     final db = await _db.database;
     final id = await db.insert(
@@ -125,6 +142,8 @@ class XHistoryStore extends ChangeNotifier {
     if (id <= 0) return false;
     _items.insert(0, item.copyWith(id: id));
     _tweetIds.add(item.tweetId);
+    final key = XClient.mediaKey(item.mediaUrl);
+    if (key.isNotEmpty) _mediaKeys.add(key);
     notifyListeners();
     return true;
   }
@@ -140,8 +159,12 @@ class XHistoryStore extends ChangeNotifier {
     final unique = <String>{};
     final fresh = <XHistoryItem>[];
     for (final item in list) {
-      final key = '${item.tweetId}\u0000${item.mediaUrl}';
+      final mediaKey = XClient.mediaKey(item.mediaUrl);
+      final key = '${item.tweetId}\u0000$mediaKey';
       if (!unique.add(key)) continue;
+      // The same photo or clip can be attached to several posts. Record it
+      // once instead of adding a duplicate history row per post.
+      if (mediaKey.isNotEmpty && _mediaKeys.contains(mediaKey)) continue;
       if (_items.any(
         (old) => old.tweetId == item.tweetId && old.mediaUrl == item.mediaUrl,
       )) {
@@ -174,6 +197,10 @@ class XHistoryStore extends ChangeNotifier {
     if (inserted.isNotEmpty) {
       _items.insertAll(0, inserted);
       _tweetIds.add(tweetId);
+      for (final item in inserted) {
+        final key = XClient.mediaKey(item.mediaUrl);
+        if (key.isNotEmpty) _mediaKeys.add(key);
+      }
     }
     _seen.add(tweetId);
     notifyListeners();
@@ -202,6 +229,13 @@ class XHistoryStore extends ChangeNotifier {
     final db = await _db.database;
     await db.delete('x_history', where: 'id = ?', whereArgs: [id]);
     _items.removeWhere((e) => e.id == id);
+    _mediaKeys
+      ..clear()
+      ..addAll(
+        _items
+            .map((e) => XClient.mediaKey(e.mediaUrl))
+            .where((key) => key.isNotEmpty),
+      );
     if (!_items.any((e) => e.tweetId == item.tweetId)) {
       await db.delete(
         'x_seen',
@@ -223,6 +257,7 @@ class XHistoryStore extends ChangeNotifier {
     _items.clear();
     _seen.clear();
     _tweetIds.clear();
+    _mediaKeys.clear();
     notifyListeners();
   }
 }

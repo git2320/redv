@@ -28,6 +28,16 @@ class MediaStore extends ChangeNotifier {
   List<MediaItem> get vaulted =>
       _items.where((e) => e.vaulted).toList(growable: false);
 
+  /// True when a file for the canonical [mediaKey] is already in the library.
+  ///
+  /// The key is the direct media URL (see `XClient.mediaKey`). Matching on it
+  /// stops the same photo or video from being saved twice when it appears in
+  /// more than one post, or under both x.com and twitter.com links.
+  bool knowsMedia(String mediaKey) {
+    if (mediaKey.isEmpty) return false;
+    return _items.any((e) => e.mediaUrl == mediaKey);
+  }
+
   Collection? collectionById(int? id) {
     if (id == null) return null;
     for (final c in _collections) {

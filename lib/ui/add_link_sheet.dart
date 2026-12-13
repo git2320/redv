@@ -65,7 +65,11 @@ class _AddLinkFormState extends State<_AddLinkForm> {
     if (!mounted) return;
     setState(() => _busy = false);
     Navigator.of(context).pop();
-    final message = count <= 1 ? l.t('download_started') : '$count links added to the queue';
+    final message = count == 0
+        ? l.t('already_saved')
+        : count == 1
+            ? l.t('download_started')
+            : '$count links added to the queue';
     showSnack(widget.parentContext, message);
   }
 
