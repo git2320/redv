@@ -6,10 +6,19 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Release signing is read from environment variables injected by CI from
+// GitHub Secrets. A local `android/key.properties` (never committed) is still
+// honoured for development builds. When neither is present the release build
+// falls back to debug signing so pull requests and forks can still compile.
 val keystoreProperties = Properties()
 val keystorePropertiesFile = rootProject.file("key.properties")
 if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+}
+
+val signingValue: (String, String) -> String? = { envName, propertyName ->
+    val fromEnv = System.getenv(envName)?.takeIf { it.isNotBlank() }
+    fromEnv ?: (keystoreProperties[propertyName] as String?)?.takeIf { it.isNotBlank() }
 }
 
 android {
@@ -32,17 +41,31 @@ android {
     }
 
     signingConfigs {
-        create("release") {
-            keyAlias = keystoreProperties["keyAlias"] as String
-            keyPassword = keystoreProperties["keyPassword"] as String
-            storeFile = file(keystoreProperties["storeFile"] as String)
-            storePassword = keystoreProperties["storePassword"] as String
+        val storePath = signingValue("REDV_STORE_FILE", "storeFile")
+        val storePasswordValue = signingValue("REDV_STORE_PASSWORD", "storePassword")
+        val keyAliasValue = signingValue("REDV_KEY_ALIAS", "keyAlias")
+        val keyPasswordValue = signingValue("REDV_KEY_PASSWORD", "keyPassword")
+
+        if (
+            storePath != null &&
+            storePasswordValue != null &&
+            keyAliasValue != null &&
+            keyPasswordValue != null &&
+            file(storePath).exists() &&
+            file(storePath).length() > 0L
+        ) {
+            create("release") {
+                storeFile = file(storePath)
+                storePassword = storePasswordValue
+                keyAlias = keyAliasValue
+                keyPassword = keyPasswordValue
+            }
         }
     }
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             isMinifyEnabled = false
             isShrinkResources = false
         }

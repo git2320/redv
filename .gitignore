@@ -11,3 +11,6 @@ build/
 local.properties
 .DS_Store
 /pubspec.lock
+android/key.properties
+*.jks
+*.keystore

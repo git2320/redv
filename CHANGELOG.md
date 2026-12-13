@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.8.1
+
+- Release builds are now signed with a private key stored in GitHub Secrets. The
+  keystore and its password are no longer in the repository, so nobody can build
+  an APK that Android treats as an official redv update.
+- Because the signing key changed, uninstall 1.8.0 or older once before
+  installing 1.8.1. Later updates install normally over 1.8.1.
+- Compact README; removed signing credentials from the documentation.
+
 ## 1.8.0
 
 ### X (Twitter)
