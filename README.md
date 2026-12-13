@@ -9,7 +9,7 @@
 
 **[Download APK](https://github.com/git2320/redv/releases/latest)** ·
 [Website](https://git2320.github.io/redv/) · [Changelog](CHANGELOG.md) ·
-[Privacy](PRIVACY.md) · [Contributing](CONTRIBUTING.md)
+[Privacy](PRIVACY.md) · [Contributing](CONTRIBUTING.md) · [Distribution](DISTRIBUTION.md)
 
 A free, open-source Reddit and X (Twitter) media library for Android. Save
 photos, GIFs and videos, keep them in a searchable offline library, lock private
@@ -41,10 +41,14 @@ Download the APK for your phone from the
 | `redv-arm64-v8a.apk` | most modern phones |
 | `redv-armeabi-v7a.apk` | older 32-bit phones |
 | `redv-x86_64.apk` | emulators and x86 tablets |
-| `redv.aab` | store publishing |
 
 There is no universal APK. Android 7.0 or newer is required. Verify downloads
 with `SHA256SUMS.txt`.
+
+**Updates without a store:** add `https://github.com/git2320/redv` in
+[Obtainium](https://github.com/ImranR98/Obtainium) and new releases show up
+automatically. redv is not on Google Play; see [DISTRIBUTION.md](DISTRIBUTION.md)
+for the free channels it is submitted to.
 
 > **Upgrading from 1.8.0 or older?** Releases from 1.8.1 use a new signing key.
 > Uninstall the old build once, then install the new APK. Later updates install
@@ -61,7 +65,7 @@ flutter build apk --release --split-per-abi
 
 - Flutter 3.50.1, AGP 9.3.1, Gradle 9.5.0, Kotlin 2.4.20, `minSdk` 24
 - `.github/workflows/build.yml` runs analyze, tests and the builds
-- Pushing a `v*` tag publishes a release with the APKs, AAB and checksums
+- Pushing a `v*` tag publishes a release with the three APKs and checksums
 - Release signing uses the `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`
   and `KEY_PASSWORD` repository secrets, so no key lives in the repository.
   Local builds may instead use an untracked `android/key.properties`.

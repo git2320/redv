@@ -8,6 +8,9 @@
 - Because the signing key changed, uninstall 1.8.0 or older once before
   installing 1.8.1. Later updates install normally over 1.8.1.
 - Compact README; removed signing credentials from the documentation.
+- Drop the `.aab` build and release asset. redv is distributed as APKs through
+  GitHub Releases, Obtainium and free F-Droid-compatible repositories instead of
+  Google Play. Added Fastlane metadata for those listings.
 
 ## 1.8.0
 

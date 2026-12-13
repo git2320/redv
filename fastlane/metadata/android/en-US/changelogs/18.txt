@@ -1,0 +1,6 @@
+1.8.1
+
+- Builds are signed with a private key kept out of the repository.
+- Uninstall 1.8.0 or older once before installing this version.
+- No more duplicate saves from X: posts are matched by tweet id and media URL.
+- Find duplicates can select every extra copy at once.

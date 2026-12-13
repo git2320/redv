@@ -1,0 +1,65 @@
+redv is a free, open-source media library for Android. It saves photos, GIFs
+and videos from Reddit and X (Twitter), keeps them in a searchable offline
+library, hides private files in an encrypted vault and edits clips with
+built-in FFmpeg tools. No ads, no subscriptions, no locked features, no
+accounts required for the app itself.
+
+DOWNLOAD AND IMPORT
+
+Paste one link or a whole list of links, share a link to redv from any app, or
+open Reddit and X links directly. Reddit posts, galleries, i.redd.it images and
+v.redd.it videos are resolved automatically, including DASH video that is muxed
+with FFmpeg. X posts are resolved into their original photos, highest-bitrate
+MP4s and GIFs. Direct MP4, WebM, MOV, MKV, JPG, PNG, WebP, GIF, MP3, M4A, AAC
+and WAV links work too. Three downloads run in parallel with live progress,
+cancel and retry.
+
+X (TWITTER) IMPORT
+
+Connect an X account through X's own login page and import everything from your
+media page, your likes or your bookmarks. Photos are saved at original size,
+videos at the highest MP4 bitrate and animated GIFs stay GIFs. An import history
+lists every file with its author, type and live download status, so failed
+items can be retried. Posts are matched by tweet id and direct media URL, so
+running an import again only adds media you do not already have.
+
+REDDIT ACCOUNT
+
+Connect your Reddit account through Reddit's own login page. Fetch every saved
+post and queue its media, or let the optional auto-download switch pick up new
+saves when redv opens, returns to the foreground or every 30 minutes. Media
+already in the library, vault, trash or queue is skipped.
+
+LIBRARY AND VIEWER
+
+A responsive grid with search, sort and type filters for images, GIFs, videos
+and audio. Collections and tags keep large libraries tidy, and multi-select
+handles add, tag, share, vault and trash in one go. The full-screen viewer
+offers pinch-zoom images, scrub-to-seek video, double-tap 10-second skip,
+mute, loop and 0.5x to 2x speed. Find duplicates compares file content, keeps
+one copy of each file and can move every extra copy to Trash in one tap.
+
+ENCRYPTED VAULT
+
+AES-256-GCM encryption with a random key held in Android Keystore-backed
+storage. Files are sealed in 2 MB chunks, so large videos never have to fit in
+memory. Unlock with a PIN, a biometric, or a decoy PIN that opens an empty
+vault. New media can be sent straight into the vault as it downloads.
+
+TOOLS, BACKUP AND THEMES
+
+Extract audio as MP3, compress video, trim a clip, convert GIF to MP4 or
+convert other video files to MP4. Results are added straight to the library.
+Local zip backups of settings, metadata and media can be restored, and automatic
+backups keep the newest three copies. System, light and dark themes are
+available, with an English and Hindi interface.
+
+PRIVACY
+
+No analytics, no telemetry, no server. Session cookies are encrypted on the
+device and used only to read the pages you choose. redv never posts, votes,
+likes or changes anything on your account. Network access happens only for the
+links you ask to download.
+
+redv is an independent open-source project and is not affiliated with Reddit or
+X. Download only media you have the right to save.
