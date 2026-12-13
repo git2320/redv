@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>redv — Reddit and X media library for Android</title>
+<meta name="description" content="redv is a free, open-source Android app that saves photos, GIFs and videos from Reddit and X (Twitter) into a private, searchable library with an encrypted vault and built-in editing tools.">
+<meta property="og:title" content="redv — Reddit and X media library for Android">
+<meta property="og:description" content="Save photos, GIFs and videos, organize them offline, and keep private media encrypted. Free and open source, no ads.">
+<meta property="og:image" content="https://git2320.github.io/redv/banner.png">
+<meta property="og:type" content="website">
+<link rel="icon" href="https://raw.githubusercontent.com/git2320/redv/main/assets/icon/icon.png">
+<style>
+  :root {
+    --bg: #0c0d12;
+    --panel: #15161d;
+    --panel-2: #1b1c25;
+    --text: #f2f3f7;
+    --muted: #a7aab8;
+    --line: #2a2c38;
+    --red: #e8473a;
+    --amber: #f0a04b;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background:
+      radial-gradient(900px 500px at 12% -5%, rgba(232, 71, 58, .18), transparent 70%),
+      radial-gradient(800px 450px at 92% 5%, rgba(240, 160, 75, .10), transparent 70%),
+      var(--bg);
+    color: var(--text);
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    line-height: 1.6;
+  }
+  a { color: inherit; }
+  .wrap { width: min(1120px, calc(100% - 40px)); margin: 0 auto; }
+  header {
+    position: sticky; top: 0; z-index: 10;
+    backdrop-filter: blur(14px);
+    background: rgba(12, 13, 18, .72);
+    border-bottom: 1px solid var(--line);
+  }
+  nav { display: flex; align-items: center; gap: 22px; height: 64px; }
+  nav .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: -.02em; font-size: 20px; text-decoration: none; }
+  nav img { width: 30px; height: 30px; border-radius: 8px; }
+  nav .links { margin-left: auto; display: flex; gap: 20px; font-size: 14px; color: var(--muted); }
+  nav .links a { text-decoration: none; }
+  nav .links a:hover { color: var(--text); }
+  @media (max-width: 640px) { nav .links { display: none; } }
+
+  .hero { padding: 54px 0 30px; }
+  .hero img.banner {
+    display: block; width: 100%; height: auto;
+    border: 1px solid var(--line); border-radius: 22px;
+    box-shadow: 0 30px 80px rgba(0, 0, 0, .45);
+  }
+  .hero .tagline { max-width: 720px; margin: 30px auto 0; text-align: center; }
+  .hero h1 { font-size: clamp(28px, 4.6vw, 44px); line-height: 1.12; margin: 0 0 14px; letter-spacing: -.03em; }
+  .hero p { color: var(--muted); font-size: clamp(15px, 1.6vw, 18px); margin: 0 auto 26px; max-width: 660px; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 9px;
+    padding: 13px 20px; border-radius: 12px; text-decoration: none;
+    font-weight: 700; font-size: 15px; border: 1px solid transparent;
+    transition: transform .12s ease, background .12s ease;
+  }
+  .btn:hover { transform: translateY(-1px); }
+  .btn.primary { background: var(--red); color: #fff; }
+  .btn.primary:hover { background: #f05545; }
+  .btn.ghost { border-color: var(--line); background: var(--panel); color: var(--text); }
+  .btn.ghost:hover { background: var(--panel-2); }
+
+  .facts { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin: 22px 0 0; color: var(--muted); font-size: 13px; }
+  .facts span { border: 1px solid var(--line); background: rgba(255,255,255,.02); padding: 6px 12px; border-radius: 999px; }
+
+  section { padding: 46px 0; }
+  h2 { font-size: clamp(22px, 3vw, 30px); margin: 0 0 8px; letter-spacing: -.02em; }
+  .lead { color: var(--muted); margin: 0 0 26px; max-width: 680px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; }
+  .card {
+    background: linear-gradient(180deg, rgba(255,255,255,.035), rgba(255,255,255,.012));
+    border: 1px solid var(--line); border-radius: 16px; padding: 20px;
+  }
+  .card h3 { margin: 0 0 6px; font-size: 16px; }
+  .card p { margin: 0; color: var(--muted); font-size: 14px; }
+  .icon { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; margin-bottom: 12px; background: rgba(232,71,58,.14); color: #ff8b7e; font-weight: 800; }
+
+  .install { display: grid; grid-template-columns: 1.1fr .9fr; gap: 22px; align-items: start; }
+  @media (max-width: 780px) { .install { grid-template-columns: 1fr; } }
+  ol.steps { margin: 0; padding-left: 22px; color: var(--muted); }
+  ol.steps li { margin-bottom: 10px; }
+  ol.steps strong { color: var(--text); }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
+  .panel h3 { margin: 0 0 10px; font-size: 16px; }
+  .panel ul { margin: 0; padding-left: 20px; color: var(--muted); font-size: 14px; }
+  .panel li { margin-bottom: 7px; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: rgba(255,255,255,.06); padding: 2px 6px; border-radius: 6px; font-size: 13px; }
+
+  footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--muted); font-size: 13px; }
+  footer .row { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+  footer a { color: var(--muted); text-decoration: none; }
+  footer a:hover { color: var(--text); }
+  footer .spacer { margin-left: auto; }
+</style>
+</head>
+<body>
+<header>
+  <nav class="wrap">
+    <a class="brand" href="#top"><img src="https://raw.githubusercontent.com/git2320/redv/main/assets/icon/icon.png" alt=""> redv</a>
+    <div class="links">
+      <a href="#features">Features</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/git2320/redv">GitHub</a>
+      <a href="https://github.com/git2320/redv/releases/latest">Download</a>
+    </div>
+  </nav>
+</header>
+
+<main id="top">
+  <div class="hero wrap">
+    <img class="banner" src="banner.png" alt="redv banner">
+    <div class="tagline">
+      <h1>Your Reddit and X media, in one private library.</h1>
+      <p>redv saves photos, GIFs and videos from Reddit and X (Twitter), keeps them searchable offline, hides private files in an encrypted vault, and edits clips with built-in FFmpeg tools. Free, open source, no ads.</p>
+      <div class="buttons">
+        <a class="btn primary" href="https://github.com/git2320/redv/releases/latest">Download APK</a>
+        <a class="btn ghost" href="https://github.com/git2320/redv">View source on GitHub</a>
+      </div>
+      <div class="facts">
+        <span>Android 7.0+</span>
+        <span>MIT source</span>
+        <span>No ads or tracking</span>
+        <span>Built with Flutter</span>
+      </div>
+    </div>
+  </div>
+
+  <section id="features" class="wrap">
+    <h2>Everything in one app</h2>
+    <p class="lead">Download, organize, protect and edit media without subscriptions or locked features.</p>
+    <div class="grid">
+      <div class="card"><div class="icon">↓</div><h3>Reddit + X downloads</h3><p>Paste links, share from another app, or import your saved posts, likes, bookmarks and own media. Galleries and DASH video are handled automatically.</p></div>
+      <div class="card"><div class="icon">▦</div><h3>Offline library</h3><p>Search, sort and filter images, GIFs, videos and audio. Use collections and tags to keep large libraries tidy.</p></div>
+      <div class="card"><div class="icon">⚿</div><h3>Encrypted vault</h3><p>AES-256-GCM with a random key held in Android Keystore. PIN, decoy PIN and biometric unlock are supported.</p></div>
+      <div class="card"><div class="icon">✂</div><h3>Built-in tools</h3><p>Extract MP3 audio, compress video, trim clips, convert GIF to MP4 and fix problematic codecs.</p></div>
+      <div class="card"><div class="icon">⧉</div><h3>Duplicate cleanup</h3><p>Find identical files by content, select every extra copy at once and move them to Trash while keeping one of each.</p></div>
+      <div class="card"><div class="icon">⤓</div><h3>No duplicates</h3><p>X posts are matched by tweet id and direct media URL, so re-imports only add files you do not already have.</p></div>
+    </div>
+  </section>
+
+  <section id="install" class="wrap">
+    <h2>Install from GitHub</h2>
+    <p class="lead">Every build is produced by GitHub Actions. The latest APK is attached to the newest release.</p>
+    <div class="install">
+      <ol class="steps">
+        <li><strong>Open the release page</strong> from the button on this page.</li>
+        <li><strong>Download the APK for your phone:</strong> <code>arm64-v8a</code> for most modern phones, <code>armeabi-v7a</code> for older 32-bit phones, <code>x86_64</code> for emulators.</li>
+        <li><strong>Open the file</strong> and allow installs from your browser or file manager when Android asks.</li>
+        <li><strong>Verify if you want:</strong> compare the file with <code>SHA256SUMS.txt</code> on the release.</li>
+      </ol>
+      <div class="panel">
+        <h3>What you need</h3>
+        <ul>
+          <li>Android 7.0 or newer.</li>
+          <li>About 80 MB of free space for the app.</li>
+          <li>Optional: a Reddit or X account to import saved media.</li>
+          <li>No account, sign-up or subscription for redv itself.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap row">
+    <span>redv is an independent open-source project, not affiliated with Reddit or X.</span>
+    <span class="spacer"></span>
+    <a href="https://github.com/git2320/redv/blob/main/PRIVACY.md">Privacy</a>
+    <a href="https://github.com/git2320/redv/blob/main/TERMS.md">Terms</a>
+    <a href="https://github.com/git2320/redv/blob/main/LICENSE">License</a>
+    <a href="https://github.com/git2320/redv">GitHub</a>
+  </div>
+</footer>
+</body>
+</html>
