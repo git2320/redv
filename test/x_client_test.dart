@@ -73,6 +73,10 @@ void main() {
         'https://pbs.twimg.com/media/abc.jpg?name=orig',
       );
       expect(
+        XClient.mediaKey('https://pbs.twimg.com/media/abc.jpg#frag'),
+        'https://pbs.twimg.com/media/abc.jpg?name=orig',
+      );
+      expect(
         XClient.mediaKey('https://pbs.twimg.com/media/one.png?name=orig'),
         'https://pbs.twimg.com/media/one.png?name=orig',
       );

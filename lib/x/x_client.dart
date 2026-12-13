@@ -152,8 +152,9 @@ class XClient {
   static String mediaKey(String url) {
     final value = url.trim();
     if (value.isEmpty) return '';
-    final uri = Uri.tryParse(value);
-    if (uri == null) return value;
+    final parsed = Uri.tryParse(value);
+    if (parsed == null) return value;
+    final uri = parsed.removeFragment();
     final host = uri.host.toLowerCase();
     if (host == 'pbs.twimg.com') {
       final format = uri.queryParameters['format'];
@@ -171,14 +172,10 @@ class XClient {
                 'format': format,
               'name': 'orig',
             },
-            fragment: '',
           )
           .toString();
     }
-    if (host == 'video.twimg.com' || host == 'abs.twimg.com') {
-      return uri.replace(fragment: '').toString();
-    }
-    return uri.replace(fragment: '').toString();
+    return uri.toString();
   }
 
   /// Resolves an X post or a direct twimg file into the generic download model.

@@ -61,7 +61,8 @@ class DownloadService extends ChangeNotifier {
 
   static String _postKey(String url) {
     final value = url.trim();
-    return XClient.isXHost(value) ? XClient.postKey(value) : value;
+    if (XClient.isXHost(value)) return XClient.postKey(value);
+    return Uri.tryParse(value)?.removeFragment().toString() ?? value;
   }
 
   /// True when [url] is already queued, downloaded or kept in the vault/trash.
