@@ -167,7 +167,7 @@ class PinterestClient {
     if (parsed == null) return value;
     final uri = parsed.removeFragment();
     if (uri.host.toLowerCase() == 'i.pinimg.com') {
-      final path = uri.path.replaceFirst(RegExp(r'^/\d+x[\d_]*/'), '/originals/');
+      final path = uri.path.replaceFirst(RegExp(r'^/\d+x[^/]*/'), '/originals/');
       return 'https://i.pinimg.com$path';
     }
     return uri.toString();
@@ -431,7 +431,7 @@ class PinterestClient {
   static String _originalImageUrl(String url) {
     final uri = Uri.tryParse(url);
     if (uri == null || uri.host.toLowerCase() != 'i.pinimg.com') return url;
-    final path = uri.path.replaceFirst(RegExp(r'^/\d+x[\d_]*/'), '/originals/');
+    final path = uri.path.replaceFirst(RegExp(r'^/\d+x[^/]*/'), '/originals/');
     if (!path.startsWith('/originals/')) return url;
     return uri.replace(path: path).toString();
   }
