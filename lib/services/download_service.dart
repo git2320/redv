@@ -15,6 +15,7 @@ import '../data/media_store.dart';
 import '../data/models.dart';
 import '../data/queue_store.dart';
 import '../data/settings.dart';
+import '../pinterest/pinterest_client.dart';
 import '../reddit/link_parser.dart';
 import '../reddit/reddit_client.dart';
 import '../x/x_client.dart';
@@ -30,6 +31,7 @@ class DownloadService extends ChangeNotifier {
     required this.settings,
     required this.reddit,
     required this.x,
+    required this.pinterest,
     required this.vault,
   }) {
     _dio = Dio(BaseOptions(
@@ -45,6 +47,7 @@ class DownloadService extends ChangeNotifier {
   final Settings settings;
   final RedditClient reddit;
   final XClient x;
+  final PinterestClient pinterest;
   final VaultService vault;
 
   late final Dio _dio;
@@ -62,7 +65,21 @@ class DownloadService extends ChangeNotifier {
   static String _postKey(String url) {
     final value = url.trim();
     if (XClient.isXHost(value)) return XClient.postKey(value);
+    if (PinterestClient.isPinterestHost(value)) {
+      return PinterestClient.pinKey(value);
+    }
     return Uri.tryParse(value)?.removeFragment().toString() ?? value;
+  }
+
+  /// Canonical key for a direct file, so the same image is recognised no matter
+  /// which post or pin linked to it.
+  static String _mediaKey(String url) {
+    final value = url.trim();
+    if (value.isEmpty) return '';
+    if (PinterestClient.isPinimgHost(value)) {
+      return PinterestClient.mediaKey(value);
+    }
+    return XClient.mediaKey(value);
   }
 
   /// True when [url] is already queued, downloaded or kept in the vault/trash.
@@ -83,7 +100,7 @@ class DownloadService extends ChangeNotifier {
 
   /// True when the direct media file at [url] is already saved or downloading.
   bool knowsMedia(String url) {
-    final key = XClient.mediaKey(url);
+    final key = _mediaKey(url);
     if (key.isEmpty) return false;
     return _claimedMedia.contains(key) || library.knowsMedia(key);
   }
@@ -110,7 +127,8 @@ class DownloadService extends ChangeNotifier {
       // active download or an already finished queue entry is not queued
       // again. This is what stopped repeated X imports from stacking copies.
       if (inLibrary || pending) continue;
-      if (XClient.isTwimgHost(value) && library.knowsMedia(XClient.mediaKey(value))) {
+      if ((XClient.isTwimgHost(value) || PinterestClient.isPinimgHost(value)) &&
+          library.knowsMedia(_mediaKey(value))) {
         continue;
       }
       await queue.add(value, title ?? 'Queued download');
@@ -246,8 +264,12 @@ class DownloadService extends ChangeNotifier {
         throw RedditException('Wi-Fi only is on. Connect to Wi-Fi or turn the setting off.');
       }
 
-      final resolved = XClient.isXHost(item.url) || XClient.isTwimgHost(item.url)
+      final resolved = XClient.isXHost(item.url) ||
+              XClient.isTwimgHost(item.url)
           ? await x.resolve(item.url)
+          : PinterestClient.isPinterestHost(item.url) ||
+                PinterestClient.isPinimgHost(item.url)
+          ? await pinterest.resolve(item.url)
           : await reddit.resolve(item.url);
       final displayTitle = (item.title.trim().isEmpty || item.title == 'Queued download')
           ? resolved.title
@@ -265,7 +287,7 @@ class DownloadService extends ChangeNotifier {
         var index = 0;
         for (final imageUrl in resolved.images) {
           index++;
-          final mediaKey = XClient.mediaKey(imageUrl);
+          final mediaKey = _mediaKey(imageUrl);
           if (mediaKey.isNotEmpty && knowsMedia(imageUrl)) {
             // The same photo was already saved from another post or tweet.
             if (resolved.images.length > 1) {
@@ -324,7 +346,7 @@ class DownloadService extends ChangeNotifier {
         throw RedditException('No downloadable media was found at this link.');
       }
 
-      final videoKey = XClient.mediaKey(videoUrl);
+      final videoKey = _mediaKey(videoUrl);
       if (videoKey.isNotEmpty && knowsMedia(videoUrl)) {
         // Already saved from another post; do not download the same clip again.
         await queue.update(current.copyWith(
@@ -455,9 +477,11 @@ class DownloadService extends ChangeNotifier {
           ? e.message
           : e is XException
               ? e.message
-              : e is DioException && CancelToken.isCancel(e)
-                  ? 'Canceled'
-                  : 'Download failed';
+              : e is PinterestException
+                  ? e.message
+                  : e is DioException && CancelToken.isCancel(e)
+                      ? 'Canceled'
+                      : 'Download failed';
       final canceled = e is DioException && CancelToken.isCancel(e);
       await queue.update(current.copyWith(
         status: canceled ? QueueStatus.canceled : QueueStatus.failed,
@@ -481,6 +505,13 @@ class DownloadService extends ChangeNotifier {
       return {
         'User-Agent': AppConfig.userAgent,
         'Referer': 'https://x.com/',
+      };
+    }
+    if (PinterestClient.isPinterestHost(url) ||
+        PinterestClient.isPinimgHost(url)) {
+      return {
+        'User-Agent': AppConfig.userAgent,
+        'Referer': 'https://www.pinterest.com/',
       };
     }
     return const {};

@@ -11,6 +11,9 @@ import 'data/media_store.dart';
 import 'data/playback_store.dart';
 import 'data/queue_store.dart';
 import 'data/settings.dart';
+import 'pinterest/pinterest_account.dart';
+import 'pinterest/pinterest_client.dart';
+import 'pinterest/pinterest_history.dart';
 import 'reddit/reddit_account.dart';
 import 'reddit/reddit_client.dart';
 import 'reddit/saved_auto_sync.dart';
@@ -46,6 +49,13 @@ Future<void> main() async {
   final xClient = XClient();
   final xHistory = XHistoryStore(db);
   await xHistory.load();
+  final pinterestAccount = PinterestAccount();
+  await pinterestAccount.load();
+  final pinterestClient = PinterestClient(
+    cookie: () => pinterestAccount.cookie,
+  );
+  final pinterestHistory = PinterestHistoryStore(db);
+  await pinterestHistory.load();
   final vault = VaultService();
   await vault.init();
   final downloads = DownloadService(
@@ -54,6 +64,7 @@ Future<void> main() async {
     settings: settings,
     reddit: reddit,
     x: xClient,
+    pinterest: pinterestClient,
     vault: vault,
   );
   final tools = ToolsService(settings);
@@ -82,6 +93,9 @@ Future<void> main() async {
         ChangeNotifierProvider.value(value: xAccount),
         ChangeNotifierProvider.value(value: xHistory),
         Provider.value(value: xClient),
+        ChangeNotifierProvider.value(value: pinterestAccount),
+        ChangeNotifierProvider.value(value: pinterestHistory),
+        Provider.value(value: pinterestClient),
       ],
       child: const RedvApp(),
     ),

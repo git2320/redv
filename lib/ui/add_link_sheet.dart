@@ -56,7 +56,10 @@ class _AddLinkFormState extends State<_AddLinkForm> {
         !text.contains('redd.it') &&
         !text.contains('x.com') &&
         !text.contains('twitter.com') &&
-        !text.contains('twimg.com')) {
+        !text.contains('twimg.com') &&
+        !text.contains('pinterest.') &&
+        !text.contains('pin.it') &&
+        !text.contains('pinimg.com')) {
       showSnack(widget.parentContext, l.t('not_a_link'));
       return;
     }

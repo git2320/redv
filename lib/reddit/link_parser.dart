@@ -56,6 +56,13 @@ class LinkParser {
         uri.path.toLowerCase().contains('/s/');
   }
 
+  static bool isPinterestHost(String url) {
+    final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
+    return host == 'pin.it' ||
+        host.endsWith('.pin.it') ||
+        RegExp(r'(^|\.)pinterest\.[a-z.]+$').hasMatch(host);
+  }
+
   static bool isVreddit(String url) {
     final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
     return host == 'v.redd.it' || host.endsWith('.v.redd.it');

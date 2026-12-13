@@ -11,18 +11,20 @@
 [Website](https://git2320.github.io/redv/) · [Changelog](CHANGELOG.md) ·
 [Privacy](PRIVACY.md) · [Contributing](CONTRIBUTING.md) · [Distribution](DISTRIBUTION.md)
 
-A free, open-source Reddit and X (Twitter) media library for Android. Save
+A free, open-source Reddit, X (Twitter) and Pinterest media library for Android. Save
 photos, GIFs and videos, keep them in a searchable offline library, lock private
 files in an encrypted vault and edit clips with built-in FFmpeg tools. No ads,
 subscriptions or locked features.
 
 ## Features
 
-- **Download** — paste links, share from any app, or import from Reddit and X.
+- **Download** — paste links, share from any app, or import from Reddit, X and Pinterest.
   Galleries, DASH video+audio muxing, per-ABI builds, three parallel downloads.
 - **X (Twitter)** — import your media page, likes or bookmarks. Original-size
   photos, highest-bitrate MP4s, GIFs kept as GIF. Posts are matched by tweet id
   and media URL, so re-imports never save the same file twice.
+- **Pinterest** — connect your account and import every image and video from
+  your saved pins. Original-size images, MP4 videos, pin and media-URL dedupe.
 - **Reddit** — in-app login, saved-post sync and optional auto-download.
 - **Library** — search, sort, type filters, collections, tags, multi-select,
   full-screen viewer with scrub, 10-second skip and 0.5×–2× speed.
@@ -78,6 +80,7 @@ lib/
   data/        SQLite, models, stores (media, queue, settings)
   reddit/      link parsing, post/DASH resolution, account + saved sync
   x/           link parsing, X login, media import and history
+  pinterest/   pin parsing, Pinterest login, saved-pin import and history
   services/    downloads, tools, vault, backup
   features/    library, details, queue, tools, vault, settings
   ui/          shell, shared widgets, add-link sheet, onboarding
