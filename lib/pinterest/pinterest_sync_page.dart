@@ -65,7 +65,7 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
           .test((el.textContent || '').trim()));
       const allowed = (el) => {
         if (!heading) return true;
-        return (heading.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING) === 0;
+        return (heading.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING) !== 0;
       };
 
       const cards = document.querySelectorAll(
