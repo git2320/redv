@@ -62,6 +62,11 @@
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="https" android:host="reddit.com" android:pathPrefix="/r"/>
                 <data android:scheme="https" android:host="www.reddit.com" android:pathPrefix="/r"/>
+                <data android:scheme="https" android:host="x.com"/>
+                <data android:scheme="https" android:host="www.x.com"/>
+                <data android:scheme="https" android:host="twitter.com"/>
+                <data android:scheme="https" android:host="www.twitter.com"/>
+                <data android:scheme="https" android:host="mobile.twitter.com"/>
             </intent-filter>
 
             <intent-filter>

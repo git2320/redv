@@ -62,7 +62,14 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     if (!mounted) return;
     final count = await context.read<DownloadService>().enqueue(link);
     if (!mounted) return;
-    showSnack(context, count <= 1 ? 'Added to queue' : '$count links added to queue');
+    showSnack(
+      context,
+      count == 0
+          ? 'Already in your library or queue.'
+          : count == 1
+              ? 'Added to queue'
+              : '$count links added to queue',
+    );
   }
 
   static const _pages = [

@@ -1,12 +1,12 @@
 # Terms of use — redv
 
-_Last updated: 3 December 2026_
+_Last updated: 12 December 2026_
 
 ## 1. What redv is
 
 redv is an independent, open-source media library application for Android. It is
-not affiliated with, endorsed by, or connected to Reddit, Google or any other
-service it can talk to.
+not affiliated with, endorsed by, or connected to Reddit, X (Twitter), Google or
+any other service it can talk to.
 
 ## 2. Free and open source
 
@@ -19,11 +19,11 @@ binary is under GPL-3.0 while the application code is MIT.
 
 You are responsible for:
 
-- the Reddit account you connect, if you choose to connect one, and for keeping
-  that session secure;
+- the Reddit or X account you connect, if you choose to connect one, and for
+  keeping that session secure;
 - the links you paste and the media you download;
-- respecting copyright, privacy and the terms of service of Reddit and any other
-  site you access;
+- respecting copyright, privacy and the terms of service of Reddit, X and any
+  other site you access;
 - keeping your own backups. The vault key lives on your device; if it is lost,
   vault contents cannot be recovered.
 

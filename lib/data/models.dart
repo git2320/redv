@@ -28,6 +28,7 @@ class MediaItem {
     this.subreddit,
     this.author,
     this.sourceUrl,
+    this.mediaUrl,
     required this.kind,
     this.sizeBytes = 0,
     this.durationMs = 0,
@@ -47,6 +48,14 @@ class MediaItem {
   final String? subreddit;
   final String? author;
   final String? sourceUrl;
+
+  /// Canonical direct media URL (photo/MP4) this item was saved from.
+  ///
+  /// Kept separate from [sourceUrl], which is the post or page that linked to
+  /// the media. It lets repeated imports skip files that already exist even
+  /// when they were posted under a different post or tweet.
+  final String? mediaUrl;
+
   final MediaKind kind;
   final int sizeBytes;
   final int durationMs;
@@ -74,6 +83,7 @@ class MediaItem {
     String? subreddit,
     String? author,
     String? sourceUrl,
+    String? mediaUrl,
     MediaKind? kind,
     int? sizeBytes,
     int? durationMs,
@@ -95,6 +105,7 @@ class MediaItem {
       subreddit: subreddit ?? this.subreddit,
       author: author ?? this.author,
       sourceUrl: sourceUrl ?? this.sourceUrl,
+      mediaUrl: mediaUrl ?? this.mediaUrl,
       kind: kind ?? this.kind,
       sizeBytes: sizeBytes ?? this.sizeBytes,
       durationMs: durationMs ?? this.durationMs,
@@ -116,6 +127,7 @@ class MediaItem {
         'subreddit': subreddit,
         'author': author,
         'source': sourceUrl,
+        'mediaUrl': mediaUrl,
         'kind': mediaKindToDb(kind),
         'size': sizeBytes,
         'duration': durationMs,
@@ -136,6 +148,7 @@ class MediaItem {
         subreddit: map['subreddit'] as String?,
         author: map['author'] as String?,
         sourceUrl: map['source'] as String?,
+        mediaUrl: map['mediaUrl'] as String?,
         kind: mediaKindFromDb(map['kind'] as String?),
         sizeBytes: (map['size'] as int?) ?? 0,
         durationMs: (map['duration'] as int?) ?? 0,

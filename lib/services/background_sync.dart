@@ -10,6 +10,7 @@ import '../data/queue_store.dart';
 import '../data/settings.dart';
 import '../reddit/reddit_account.dart';
 import '../reddit/reddit_client.dart';
+import '../x/x_client.dart';
 import 'download_service.dart';
 import 'vault_service.dart';
 
@@ -57,6 +58,7 @@ Future<void> runSavedSync() async {
     library: media,
     settings: settings,
     reddit: reddit,
+    x: XClient(),
     vault: vault,
   );
 

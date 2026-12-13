@@ -548,8 +548,8 @@ class _LibraryPageState extends State<LibraryPage> {
                 TextField(
                   controller: controller,
                   decoration: const InputDecoration(
-                    labelText: 'Subreddit',
-                    hintText: 'e.g. aww',
+                    labelText: 'Subreddit or source',
+                    hintText: 'e.g. aww or X',
                     prefixIcon: Icon(Icons.tag_rounded),
                   ),
                 ),
