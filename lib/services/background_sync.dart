@@ -8,6 +8,7 @@ import '../data/db.dart';
 import '../data/media_store.dart';
 import '../data/queue_store.dart';
 import '../data/settings.dart';
+import '../pinterest/pinterest_account.dart';
 import '../pinterest/pinterest_client.dart';
 import '../reddit/reddit_account.dart';
 import '../reddit/reddit_client.dart';
@@ -52,6 +53,8 @@ Future<void> runSavedSync() async {
   if (!account.connected) return;
 
   final reddit = RedditClient(account: account);
+  final pinterestAccount = PinterestAccount();
+  await pinterestAccount.load();
   final vault = VaultService();
   await vault.init();
   final downloads = DownloadService(
@@ -60,7 +63,7 @@ Future<void> runSavedSync() async {
     settings: settings,
     reddit: reddit,
     x: XClient(),
-    pinterest: PinterestClient(),
+    pinterest: PinterestClient(cookie: () => pinterestAccount.cookie),
     vault: vault,
   );
 
