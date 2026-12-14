@@ -56,10 +56,13 @@ class PinterestPin {
 
 /// Resolves Pinterest pins into direct files.
 ///
-/// Pinterest embeds a JSON-LD `SocialMediaPosting` block in every pin page that
-/// names the original image, author and title. Video pins also list their MP4
-/// files in the page markup. The in-app login is only used to open the saved
-/// pins page (and to reach pins that are not public).
+/// Pinterest used to embed a JSON-LD `SocialMediaPosting` block in every pin
+/// page. That block is now missing on many pins, especially secret-board and
+/// video pins, but the same data is still server-rendered into the page: the
+/// `__PWS_INITIAL_PROPS__` Redux state and the streamed `v3GetPinQuery` result
+/// blobs both carry the pin's images, videos and author. All three sources are
+/// read here. The in-app login is only used to open the saved pins page (and to
+/// reach pins that are not public).
 class PinterestClient {
   PinterestClient({this.cookie, this.pageLoader});
 
@@ -395,39 +398,24 @@ class PinterestClient {
   /// Drops one cached pin, so the next retry asks Pinterest again.
   void forget(String id) => _cache.remove(id);
 
-  /// Parses the JSON-LD block and metadata embedded in a pin page.
+  /// Parses the JSON-LD block, the visible metadata and the server-rendered
+  /// pin state embedded in a pin page.
   static PinterestPin? parsePinPage(String html, String fallbackId) {
     if (html.isEmpty) return null;
 
-    Map<String, dynamic>? data;
-    final snippet = RegExp(
-      r'<script[^>]*id="leaf-snippet"[^>]*>(.*?)</script>',
-      dotAll: true,
-    ).firstMatch(html);
-    if (snippet != null) {
-      try {
-        final decoded = _jsonDecode(snippet.group(1)!.trim());
-        if (decoded is Map) data = Map<String, dynamic>.from(decoded);
-      } catch (_) {
-        data = null;
-      }
-    }
+    final data = _leafSnippet(html);
+    final pins = _embeddedPins(html, fallbackId);
 
     var title = _text(data?['headline']);
+    if (title.isEmpty) title = _firstText(pins.map(_pinTitle));
     if (title.isEmpty) title = _meta(_ogTitle, html);
     if (title.isEmpty) {
       final tag = _titleTag.firstMatch(html)?.group(1) ?? '';
       title = _unescape(tag).split(' | ').first.trim();
     }
 
-    var author = '';
-    final who = data?['author'];
-    if (who is Map) {
-      author = _text(who['alternateName']);
-      if (author.isEmpty) author = _text(who['name']);
-    } else if (who is String) {
-      author = who;
-    }
+    var author = _jsonLdAuthor(data?['author']);
+    if (author.isEmpty) author = _firstText(pins.map(_pinAuthor));
 
     final images = <String>[];
     void addImage(String value) {
@@ -451,25 +439,62 @@ class PinterestClient {
     } else if (image is Map) {
       addImage(_text(image['url']));
     }
+    for (final pin in pins) {
+      _addPinImages(pin, addImage);
+    }
     addImage(_meta(_ogImage, html));
 
+    final videos = <_PinVideo>[];
+    for (final pin in pins) {
+      _addPinVideos(pin, videos);
+    }
+
     final media = <PinterestMedia>[];
-    // Video pins say so in the page data; their MP4 files are listed inline.
-    final isVideo = html.contains('"video_list"') || html.contains('VideoObject');
-    if (isVideo) {
-      final videos = <String>[];
-      for (final match in _videoFile.allMatches(html)) {
-        final url = _unescape(match.group(0)!);
-        if (url.endsWith('.m3u8')) continue;
-        if (!videos.contains(url)) videos.add(url);
-      }
-      videos.sort((a, b) => _quality(b).compareTo(_quality(a)));
+    // Video pins say so in the page data. Older pages only list the MP4 files
+    // inline; newer ones put them in the pin state, without always setting the
+    // isVideo flag.
+    final hasVideoHint =
+        videos.isNotEmpty ||
+        pins.any((pin) => pin['videos'] is Map) ||
+        html.contains('"video_list"') ||
+        html.contains('VideoObject');
+    if (hasVideoHint) {
+      videos.sort((a, b) => b.score.compareTo(a.score));
+      final thumb = images.isEmpty ? null : images.first;
       if (videos.isNotEmpty) {
-        final thumb = images.isEmpty ? null : images.first;
-        for (final url in videos.take(1)) {
+        final best = videos.first;
+        media.add(
+          PinterestMedia(
+            url: best.url,
+            kind: MediaKind.video,
+            thumbUrl: thumb,
+            width: best.width,
+            height: best.height,
+            durationMs: best.durationMs,
+          ),
+        );
+      } else {
+        // Only keep inline files that belong to this pin, not to the
+        // recommendations rendered underneath it.
+        final signatures = <String>{};
+        for (final pin in pins) {
+          final container = pin['videos'];
+          if (container is! Map) continue;
+          final signature = _text(container['signature']);
+          if (signature.isNotEmpty) signatures.add(signature);
+        }
+        final inline = <String>[];
+        for (final match in _videoFile.allMatches(html)) {
+          final url = _unescape(match.group(0)!);
+          if (url.endsWith('.m3u8')) continue;
+          if (signatures.isNotEmpty && !signatures.any(url.contains)) continue;
+          if (!inline.contains(url)) inline.add(url);
+        }
+        inline.sort((a, b) => _quality(b).compareTo(_quality(a)));
+        if (inline.isNotEmpty) {
           media.add(
             PinterestMedia(
-              url: url,
+              url: inline.first,
               kind: MediaKind.video,
               thumbUrl: thumb,
             ),
@@ -500,6 +525,7 @@ class PinterestClient {
                 : '',
           ),
         ) ??
+        _firstPinId(pins) ??
         fallbackId;
 
     final cleanTitle = title.isEmpty
@@ -513,8 +539,443 @@ class PinterestClient {
           : cleanTitle,
       url: pinUrl(canonicalId),
       media: media,
-      createdAt: DateTime.tryParse(_text(data?['datePublished'])),
+      createdAt:
+          _pinDate(pins) ?? DateTime.tryParse(_text(data?['datePublished'])),
     );
+  }
+
+  static Map<String, dynamic>? _leafSnippet(String html) {
+    final match = RegExp(
+      r'<script[^>]*id="leaf-snippet"[^>]*>(.*?)</script>',
+      dotAll: true,
+    ).firstMatch(html);
+    if (match == null) return null;
+    final decoded = _jsonDecode(match.group(1)!.trim());
+    return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
+  }
+
+  /// Every server-rendered copy of the pin in the page: the Redux state behind
+  /// `__PWS_INITIAL_PROPS__` (snake_case, secret-board pins included) and the
+  /// streamed `v3GetPinQuery` results (camelCase, also present for video pins,
+  /// whose Redux pin map is usually empty).
+  ///
+  /// The pin matching [id] is placed first, so its title and author win when a
+  /// page embeds more than one pin.
+  static List<Map<String, dynamic>> _embeddedPins(String html, String id) {
+    final pins = <Map<String, dynamic>>[];
+    void add(Object? value) {
+      if (value is! Map) return;
+      final pin = Map<String, dynamic>.from(value);
+      if (_looksLikePin(pin)) pins.add(pin);
+    }
+
+    final props = RegExp(
+      r'<script[^>]*id="__PWS_INITIAL_PROPS__"[^>]*>(.*?)</script>',
+      dotAll: true,
+    ).firstMatch(html);
+    if (props != null) {
+      final decoded = _jsonDecode(props.group(1)!.trim());
+      if (decoded is Map) {
+        final redux = decoded['initialReduxState'];
+        final stored = redux is Map ? redux['pins'] : null;
+        if (stored is Map) {
+          final others = <Map<String, dynamic>>[];
+          Map<String, dynamic>? preferred;
+          for (final entry in stored.entries) {
+            final value = entry.value;
+            if (value is! Map) continue;
+            final pin = Map<String, dynamic>.from(value);
+            if (entry.key.toString() == id) {
+              preferred = pin;
+            } else {
+              others.add(pin);
+            }
+          }
+          if (preferred != null) add(preferred);
+          for (final pin in others) {
+            add(pin);
+          }
+        } else if (stored is List) {
+          for (final value in stored) {
+            add(value);
+          }
+        }
+      }
+    }
+
+    for (final pin in _streamedPins(html)) {
+      add(pin);
+    }
+
+    // A pin page can carry related pins as well. When one of them is the pin
+    // that was asked for, keep that pin and the partial copies of it (same
+    // image signature, no numeric id of their own) and drop the rest.
+    final matching = pins
+        .where((pin) => _pinId(pin) == id)
+        .toList(growable: false);
+    if (matching.isEmpty) return pins;
+    final signature = _pinSignature(matching.first);
+    return [
+      ...matching,
+      ...pins.where(
+        (pin) =>
+            _pinId(pin) == null &&
+            (signature == null || _pinSignature(pin) == signature),
+      ),
+    ];
+  }
+
+  static String? _pinSignature(Map<String, dynamic> pin) {
+    for (final key in const ['imageSignature', 'image_signature']) {
+      final value = _text(pin[key]);
+      if (value.isNotEmpty) return value;
+    }
+    final sizes = pin['images'];
+    if (sizes is Map) {
+      for (final entry in sizes.entries) {
+        final value = entry.value;
+        if (value is! Map) continue;
+        final signature = _signatureFromUrl(_text(value['url']));
+        if (signature != null) return signature;
+      }
+    }
+    for (final entry in pin.entries) {
+      if (entry.value is! Map) continue;
+      if (!RegExp(r'^(images|imageSpec)_').hasMatch(entry.key)) continue;
+      final signature = _signatureFromUrl(_text((entry.value as Map)['url']));
+      if (signature != null) return signature;
+    }
+    return null;
+  }
+
+  static String? _signatureFromUrl(String url) {
+    if (url.isEmpty) return null;
+    return RegExp(
+      r'/([0-9a-f]{32})\.[a-z0-9]+$',
+      caseSensitive: false,
+    ).firstMatch(Uri.tryParse(url)?.path ?? url)?.group(1);
+  }
+
+  /// Reads the `v3GetPinQuery` results Pinterest streams into the page as
+  /// `__PWS_RELAY_REGISTER_COMPLETED_REQUEST__("<query>", {...})` calls, and
+  /// the same shape returned by the GraphQL endpoint.
+  static Iterable<Map<String, dynamic>> _streamedPins(String html) sync* {
+    final key = RegExp(r'"v3GetPinQuery[A-Za-z0-9_]*"\s*:');
+    var offset = 0;
+    while (offset < html.length) {
+      final match = key.firstMatch(html.substring(offset));
+      if (match == null) return;
+      final from = offset + match.end;
+      offset = from;
+      final brace = html.indexOf('{', from);
+      if (brace < 0) return;
+      final end = _objectEnd(html, brace);
+      if (end < 0) return;
+      offset = end;
+      final decoded = _jsonDecode(html.substring(brace, end));
+      if (decoded is! Map) continue;
+      var value = Map<String, dynamic>.from(decoded);
+      if (value['data'] is Map) {
+        value = Map<String, dynamic>.from(value['data'] as Map);
+      }
+      if (value['__typename'] == 'PinNotFound') continue;
+      yield value;
+    }
+  }
+
+  /// Index just past the JSON object that starts at [start], skipping braces
+  /// inside strings, or -1 when the object is not closed.
+  static int _objectEnd(String value, int start) {
+    var depth = 0;
+    var inString = false;
+    var escaped = false;
+    for (var i = start; i < value.length; i++) {
+      final char = value[i];
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+        } else if (char == '\\') {
+          escaped = true;
+        } else if (char == '"') {
+          inString = false;
+        }
+        continue;
+      }
+      if (char == '"') {
+        inString = true;
+      } else if (char == '{') {
+        depth++;
+      } else if (char == '}') {
+        depth--;
+        if (depth == 0) return i + 1;
+      }
+    }
+    return -1;
+  }
+
+  static bool _looksLikePin(Map<String, dynamic> pin) {
+    for (final key in const [
+      'images',
+      'videos',
+      'carouselData',
+      'carousel_data',
+      'storyPinData',
+      'story_pin_data',
+      'isVideo',
+      'is_video',
+    ]) {
+      if (pin.containsKey(key)) return true;
+    }
+    return pin.keys.any(
+      (key) => RegExp(r'^(images|imageSpec)_').hasMatch(key) ||
+          RegExp(r'^image\d+x').hasMatch(key),
+    );
+  }
+
+  static void _addPinImages(
+    Map<String, dynamic> pin,
+    void Function(String) addImage,
+  ) {
+    final sizes = pin['images'];
+    if (sizes is Map) {
+      final entries = sizes.entries.where((e) => e.value is Map).toList();
+      entries.sort((a, b) {
+        final byOriginal =
+            (_isOriginalSize(b.key.toString()) ? 1 : 0) -
+            (_isOriginalSize(a.key.toString()) ? 1 : 0);
+        if (byOriginal != 0) return byOriginal;
+        return _imageWidth(b.value).compareTo(_imageWidth(a.value));
+      });
+      for (final entry in entries) {
+        addImage(_text((entry.value as Map)['url']));
+      }
+    }
+
+    final keys = pin.keys
+        .where(
+          (key) =>
+              key != 'images' &&
+              (RegExp(r'^(images|imageSpec)_').hasMatch(key) ||
+                  RegExp(r'^image\d+x').hasMatch(key)),
+        )
+        .toList();
+    keys.sort((a, b) {
+      final byOriginal =
+          (_isOriginalSize(b) ? 1 : 0) - (_isOriginalSize(a) ? 1 : 0);
+      if (byOriginal != 0) return byOriginal;
+      return _imageWidth(pin[b]).compareTo(_imageWidth(pin[a]));
+    });
+    for (final key in keys) {
+      final value = pin[key];
+      if (value is Map) addImage(_text(value['url']));
+    }
+
+    for (final key in const ['carouselData', 'carousel_data']) {
+      final carousel = pin[key];
+      if (carousel is! Map) continue;
+      final slots = carousel['carouselSlots'] ?? carousel['carousel_slots'];
+      if (slots is! List) continue;
+      for (final slot in slots) {
+        if (slot is Map) {
+          _addPinImages(Map<String, dynamic>.from(slot), addImage);
+        }
+      }
+    }
+  }
+
+  static void _addPinVideos(Map<String, dynamic> pin, List<_PinVideo> videos) {
+    final container = pin['videos'];
+    if (container is Map) {
+      final list = container['videoList'] ?? container['video_list'];
+      if (list is Map) {
+        for (final entry in list.entries) {
+          final value = entry.value;
+          if (value is! Map) continue;
+          final url = _text(value['url']);
+          if (!_isPlayableVideo(url)) continue;
+          videos.add(
+            _PinVideo(
+              url,
+              width: _int(value['width']),
+              height: _int(value['height']),
+              durationMs: _int(value['duration']),
+            ),
+          );
+        }
+      }
+      final urls = container['videoUrls'] ?? container['video_urls'];
+      if (urls is List) {
+        for (final raw in urls) {
+          final url = _text(raw);
+          // HEVC files do not play on every Android device.
+          if (!_isPlayableVideo(url) || url.contains('hevcMp4')) continue;
+          videos.add(_PinVideo(url, width: _quality(url)));
+        }
+      }
+    }
+
+    for (final key in const ['carouselData', 'carousel_data']) {
+      final carousel = pin[key];
+      if (carousel is! Map) continue;
+      final slots = carousel['carouselSlots'] ?? carousel['carousel_slots'];
+      if (slots is! List) continue;
+      for (final slot in slots) {
+        if (slot is Map) {
+          _addPinVideos(Map<String, dynamic>.from(slot), videos);
+        }
+      }
+    }
+  }
+
+  static bool _isPlayableVideo(String url) =>
+      url.contains('.mp4') && !url.endsWith('.m3u8') && !url.endsWith('.mpd');
+
+  static bool _isOriginalSize(String key) =>
+      key == 'orig' || key.endsWith('_orig');
+
+  static int _imageWidth(Object? value) {
+    if (value is Map) return _int(value['width']);
+    return 0;
+  }
+
+  static int _int(Object? value) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    if (value is String) return int.tryParse(value) ?? 0;
+    return 0;
+  }
+
+  static String _pinTitle(Map<String, dynamic> pin) {
+    for (final key in const [
+      'title',
+      'gridTitle',
+      'grid_title',
+      'closeupUnifiedTitle',
+      'closeup_unified_title',
+      'closeupDescription',
+      'closeup_description',
+      'description',
+      'gridDescription',
+      'grid_description',
+    ]) {
+      final value = _text(pin[key]);
+      if (value.isNotEmpty) return value;
+    }
+    return '';
+  }
+
+  static String _pinAuthor(Map<String, dynamic> pin) {
+    final domain = pin['linkDomain'] ?? pin['link_domain'];
+    if (domain is Map) {
+      final user = domain['officialUser'] ?? domain['official_user'];
+      final name = _text(user is Map ? user['username'] : '');
+      if (name.isNotEmpty) return name;
+    }
+    for (final key in const [
+      'pinner',
+      'originPinner',
+      'origin_pinner',
+      'nativeCreator',
+      'native_creator',
+      'viaPinner',
+      'via_pinner',
+    ]) {
+      final user = pin[key];
+      if (user is Map) {
+        final name = _text(user['username']);
+        if (name.isNotEmpty) return name;
+      }
+    }
+    return '';
+  }
+
+  static String _jsonLdAuthor(Object? who) {
+    if (who is Map) {
+      final alternate = _text(who['alternateName']);
+      if (alternate.isNotEmpty) return alternate;
+      return _text(who['name']);
+    }
+    return _text(who);
+  }
+
+  static String _firstText(Iterable<String> values) {
+    for (final value in values) {
+      if (value.isNotEmpty) return value;
+    }
+    return '';
+  }
+
+  static String? _firstPinId(List<Map<String, dynamic>> pins) {
+    for (final pin in pins) {
+      final id = _pinId(pin);
+      if (id != null) return id;
+    }
+    return null;
+  }
+
+  static String? _pinId(Map<String, dynamic> pin) {
+    for (final key in const ['id', 'entityId', 'entity_id']) {
+      final value = _text(pin[key]);
+      if (RegExp(r'^\d{5,30}$').hasMatch(value)) return value;
+    }
+    return null;
+  }
+
+  static DateTime? _pinDate(List<Map<String, dynamic>> pins) {
+    for (final pin in pins) {
+      for (final key in const [
+        'createdAt',
+        'created_at',
+        'datePublished',
+        'date_published',
+      ]) {
+        final raw = _text(pin[key]);
+        if (raw.isEmpty) continue;
+        final parsed = DateTime.tryParse(raw) ?? _rfc2822Date(raw);
+        if (parsed != null) return parsed;
+      }
+    }
+    return null;
+  }
+
+  /// Parses the `Tue, 02 Aug 2022 02:27:50 +0000` form Pinterest uses in its
+  /// Redux state.
+  static DateTime? _rfc2822Date(String value) {
+    final match = RegExp(
+      r'(\d{1,2}) (\w{3}) (\d{4}) (\d{2}):(\d{2}):(\d{2}) ([+-])(\d{2})(\d{2})',
+    ).firstMatch(value);
+    if (match == null) return null;
+    const months = {
+      'Jan': 1,
+      'Feb': 2,
+      'Mar': 3,
+      'Apr': 4,
+      'May': 5,
+      'Jun': 6,
+      'Jul': 7,
+      'Aug': 8,
+      'Sep': 9,
+      'Oct': 10,
+      'Nov': 11,
+      'Dec': 12,
+    };
+    final month = months[match.group(2)];
+    if (month == null) return null;
+    final offsetHours = int.parse(match.group(8)!);
+    final offsetMinutes = int.parse(match.group(9)!);
+    final offset = Duration(
+      hours: offsetHours,
+      minutes: offsetMinutes,
+    );
+    final local = DateTime.utc(
+      int.parse(match.group(3)!),
+      month,
+      int.parse(match.group(1)!),
+      int.parse(match.group(4)!),
+      int.parse(match.group(5)!),
+      int.parse(match.group(6)!),
+    );
+    return match.group(7) == '-' ? local.add(offset) : local.subtract(offset);
   }
 
   static Object? _jsonDecode(String value) {
@@ -611,4 +1072,21 @@ class _CachedPin {
   final DateTime expires;
 
   bool get isFresh => DateTime.now().isBefore(expires);
+}
+
+/// One MP4 variant found in the pin state, ranked by its resolution.
+class _PinVideo {
+  const _PinVideo(
+    this.url, {
+    this.width = 0,
+    this.height = 0,
+    this.durationMs = 0,
+  });
+
+  final String url;
+  final int width;
+  final int height;
+  final int durationMs;
+
+  int get score => width <= 0 ? 0 : (height > 0 ? width * height : width * width);
 }

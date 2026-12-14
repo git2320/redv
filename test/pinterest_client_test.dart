@@ -420,5 +420,226 @@ void main() {
         isNull,
       );
     });
+
+    test('reads a secret pin from the server-rendered Redux state', () {
+      final state = {
+        'initialReduxState': {
+          'adminUser': null,
+          'pins': {
+            '123456789012345678': {
+              'id': '123456789012345678',
+              'grid_title': 'Saved from a secret board',
+              'pinner': {'username': 'secret_saver'},
+              'created_at': 'Tue, 02 Aug 2022 02:27:50 +0000',
+              'images': {
+                '236x': {
+                  'url': 'https://i.pinimg.com/236x/aa/bb/cc/secret.jpg',
+                  'width': 236,
+                  'height': 354,
+                },
+                'orig': {
+                  'url': 'https://i.pinimg.com/originals/aa/bb/cc/secret.jpg',
+                  'width': 1080,
+                  'height': 1920,
+                },
+              },
+            },
+          },
+        },
+      };
+      final html =
+          '<html><body><script id="__PWS_INITIAL_PROPS__" '
+          'type="application/json">${jsonEncode(state)}</script>'
+          '</body></html>';
+
+      final pin = PinterestClient.parsePinPage(html, '123456789012345678');
+
+      expect(pin, isNotNull);
+      expect(pin!.id, '123456789012345678');
+      expect(pin.author, 'secret_saver');
+      expect(pin.title, 'Saved from a secret board');
+      expect(pin.media, hasLength(1));
+      expect(pin.media.single.kind, MediaKind.image);
+      expect(
+        pin.media.single.url,
+        'https://i.pinimg.com/originals/aa/bb/cc/secret.jpg',
+      );
+      expect(pin.createdAt, DateTime.utc(2022, 8, 2, 2, 27, 50));
+    });
+
+    test('reads a video pin from the streamed GraphQL result', () {
+      final result = {
+        'data': {
+          'v3GetPinQueryv2': {
+            '__typename': 'PinResponse',
+            'data': {
+              'entityId': '32088216094788535',
+              'gridTitle': 'Skillet Chicken and Ravioli',
+              'pinner': {'username': 'foodnetwork'},
+              'images_orig': {
+                'url': 'https://i.pinimg.com/originals/11/22/33/poster.jpg',
+                'width': 720,
+                'height': 1280,
+              },
+              'videos': {
+                'signature': 'abc123',
+                'videoList': {
+                  'v480P': {
+                    'url':
+                        'https://v1.pinimg.com/videos/mc/480p/aa/bb/abc123.mp4',
+                    'width': 480,
+                    'height': 854,
+                    'duration': 5000,
+                  },
+                  'v720P': {
+                    'url':
+                        'https://v1.pinimg.com/videos/mc/720p/aa/bb/abc123.mp4',
+                    'width': 720,
+                    'height': 1280,
+                    'duration': 5000,
+                  },
+                  'vHLSV4': {
+                    'url':
+                        'https://v1.pinimg.com/videos/mc/hls/aa/bb/abc123.m3u8',
+                    'width': 720,
+                    'height': 1280,
+                  },
+                },
+              },
+            },
+          },
+        },
+      };
+      final html =
+          '<html><body><script>window.__PWS_RELAY_REGISTER_COMPLETED_REQUEST__'
+          '("%7B%22queryID%22%3A%22abc%22%7D", ${jsonEncode(result)})'
+          '</script></body></html>';
+
+      final pin = PinterestClient.parsePinPage(html, '32088216094788535');
+
+      expect(pin, isNotNull);
+      expect(pin!.id, '32088216094788535');
+      expect(pin.author, 'foodnetwork');
+      expect(pin.title, 'Skillet Chicken and Ravioli');
+      expect(pin.media, hasLength(1));
+      final media = pin.media.single;
+      expect(media.kind, MediaKind.video);
+      expect(
+        media.url,
+        'https://v1.pinimg.com/videos/mc/720p/aa/bb/abc123.mp4',
+      );
+      expect(media.width, 720);
+      expect(media.height, 1280);
+      expect(media.durationMs, 5000);
+      expect(
+        media.thumbUrl,
+        'https://i.pinimg.com/originals/11/22/33/poster.jpg',
+      );
+    });
+
+    test('ignores a streamed PinNotFound result', () {
+      final result = {
+        'data': {
+          'v3GetPinQueryv2': {'__typename': 'PinNotFound'},
+        },
+      };
+      final html =
+          '<html><body><script>window.__PWS_RELAY_REGISTER_COMPLETED_REQUEST__'
+          '("%7B%22queryID%22%3A%22abc%22%7D", ${jsonEncode(result)})'
+          '</script></body></html>';
+
+      expect(PinterestClient.parsePinPage(html, '3408101711493312732'), isNull);
+    });
+
+    test('keeps every image of a carousel pin', () {
+      final state = {
+        'initialReduxState': {
+          'pins': {
+            '555555555555555555': {
+              'id': '555555555555555555',
+              'grid_title': 'Three looks',
+              'pinner': {'username': 'stylist'},
+              'carousel_data': {
+                'carousel_slots': [
+                  {
+                    'images': {
+                      'orig': {
+                        'url':
+                            'https://i.pinimg.com/originals/aa/bb/cc/one.jpg',
+                      },
+                    },
+                  },
+                  {
+                    'images': {
+                      'orig': {
+                        'url':
+                            'https://i.pinimg.com/originals/aa/bb/cc/two.jpg',
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        },
+      };
+      final html =
+          '<html><body><script id="__PWS_INITIAL_PROPS__" '
+          'type="application/json">${jsonEncode(state)}</script>'
+          '</body></html>';
+
+      final pin = PinterestClient.parsePinPage(html, '555555555555555555');
+
+      expect(pin, isNotNull);
+      expect(pin!.media, hasLength(2));
+      expect(
+        pin.media.map((e) => e.url),
+        [
+          'https://i.pinimg.com/originals/aa/bb/cc/one.jpg',
+          'https://i.pinimg.com/originals/aa/bb/cc/two.jpg',
+        ],
+      );
+    });
+
+    test('ignores related pins in the page state', () {
+      const asked = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+      const other = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+      final state = {
+        'initialReduxState': {
+          'pins': {
+            '111111111111111111': {
+              'id': '111111111111111111',
+              'grid_title': 'The saved pin',
+              'image_signature': asked,
+              'images_orig': {
+                'url': 'https://i.pinimg.com/originals/aa/bb/cc/$asked.jpg',
+              },
+            },
+            '222222222222222222': {
+              'id': '222222222222222222',
+              'grid_title': 'A related pin',
+              'image_signature': other,
+              'images_orig': {
+                'url': 'https://i.pinimg.com/originals/aa/bb/cc/$other.jpg',
+              },
+            },
+          },
+        },
+      };
+      final html =
+          '<html><body><script id="__PWS_INITIAL_PROPS__" '
+          'type="application/json">${jsonEncode(state)}</script>'
+          '</body></html>';
+
+      final pin = PinterestClient.parsePinPage(html, '111111111111111111');
+
+      expect(pin, isNotNull);
+      expect(pin!.title, 'The saved pin');
+      expect(pin.media, hasLength(1));
+      expect(
+        pin.media.single.url,
+        'https://i.pinimg.com/originals/aa/bb/cc/$asked.jpg',
+      );
+    });
   });
 }

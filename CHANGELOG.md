@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.10.2
+
+### Pinterest
+
+- Pin pages are read from the data Pinterest renders into the page itself (its
+  `__PWS_INITIAL_PROPS__` state and the streamed pin result), not only from the
+  JSON-LD preview block. Pinterest has stopped including that block on many
+  pins, especially secret-board and video pins, which is why those pins could
+  open in the page but still fail to import.
+- Secret-board pins resolve from the same page state with your saved session.
+- Video pins use the highest-quality MP4 from the pin's `videoList`, with its
+  poster, dimensions and duration. HEVC, HLS and related pins' videos are
+  skipped.
+- Carousel pins keep every slide, and related pins embedded in the same page
+  state are no longer imported by mistake.
+
 ## 1.10.1
 
 ### Pinterest
