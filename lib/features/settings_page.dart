@@ -14,6 +14,8 @@ import '../core/theme.dart';
 import '../core/utils.dart';
 import '../data/media_store.dart';
 import '../data/settings.dart';
+import '../pinterest/pinterest_account.dart';
+import '../pinterest/pinterest_account_page.dart';
 import '../reddit/reddit_account.dart';
 import '../services/background_sync.dart';
 import '../services/backup_service.dart';
@@ -34,6 +36,7 @@ class SettingsPage extends StatelessWidget {
     final store = context.watch<MediaStore>();
     final account = context.watch<RedditAccount>();
     final xAccount = context.watch<XAccount>();
+    final pinterestAccount = context.watch<PinterestAccount>();
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -158,6 +161,18 @@ class SettingsPage extends StatelessWidget {
                     : '@${xAccount.username}')
                 : 'Connect to import media from your account',
             onTap: () => pushPage(context, const XAccountPage()),
+          ),
+          SectionHeader('Pinterest account'),
+          SectionTile(
+            icon: Icons.push_pin_rounded,
+            title: 'Pinterest account',
+            subtitle: pinterestAccount.connected
+                ? (pinterestAccount.username == null ||
+                          pinterestAccount.username!.isEmpty
+                      ? 'Connected'
+                      : '@${pinterestAccount.username}')
+                : 'Connect to import your saved pins',
+            onTap: () => pushPage(context, const PinterestAccountPage()),
           ),
           SectionHeader(l.t('settings_backup')),
           SwitchListTile(
@@ -366,7 +381,8 @@ class SettingsPage extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Your Reddit and X media library.', style: TextStyle(fontSize: 13)),
+            const Text('Your Reddit, X and Pinterest media library.',
+                style: TextStyle(fontSize: 13)),
             const SizedBox(height: 12),
             Text('Version ${AppConfig.version} · ${AppConfig.packageId}',
                 style: const TextStyle(fontSize: 12)),
@@ -384,7 +400,7 @@ class SettingsPage extends StatelessWidget {
               onTap: () => launchUrl(Uri.parse(AppConfig.termsUrl), mode: LaunchMode.externalApplication),
             ),
             const Text(
-              'redv is an independent, from-scratch client. It is not affiliated with Reddit or X.',
+              'redv is an independent, from-scratch client. It is not affiliated with Reddit, X or Pinterest.',
               style: TextStyle(fontSize: 11, height: 1.4),
             ),
           ],

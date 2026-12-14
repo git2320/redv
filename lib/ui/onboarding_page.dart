@@ -49,7 +49,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Your Reddit and X media library — free and open source.',
+                'Your Reddit, X and Pinterest media library — free and open source.',
                 style: theme.textTheme.titleMedium?.copyWith(
                   color: theme.colorScheme.onSurface.withValues(alpha: 0.65),
                   height: 1.35,
@@ -59,7 +59,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
               _bullet(Icons.download_rounded, 'Save Reddit, X and direct media links'),
               _bullet(Icons.lock_rounded, 'Private, encrypted vault with a decoy PIN'),
               _bullet(Icons.build_circle_outlined, 'MP3, trim, compress and convert tools'),
-              _bullet(Icons.reddit_rounded, 'Connect Reddit or X to import from your account'),
+              _bullet(Icons.reddit_rounded, 'Connect Reddit, X or Pinterest to import from your account'),
               _bullet(Icons.cloud_outlined, 'Local backups you own and control'),
               const Spacer(),
               SizedBox(

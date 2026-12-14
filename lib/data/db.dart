@@ -15,7 +15,7 @@ class AppDb {
     final path = p.join(dir.path, 'redv.db');
     final db = await openDatabase(
       path,
-      version: 3,
+      version: 4,
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: _create,
       onUpgrade: _upgrade,
@@ -75,6 +75,7 @@ class AppDb {
     ''');
 
     await _createXHistory(db);
+    await _createPinterestHistory(db);
   }
 
   Future<void> _upgrade(Database db, int oldVersion, int newVersion) async {
@@ -86,6 +87,9 @@ class AppDb {
       // again when it shows up under another post or tweet.
       await db.execute('ALTER TABLE media ADD COLUMN mediaUrl TEXT');
       await db.execute('CREATE INDEX IF NOT EXISTS idx_media_mediaurl ON media(mediaUrl)');
+    }
+    if (oldVersion < 4) {
+      await _createPinterestHistory(db);
     }
   }
 
@@ -113,6 +117,38 @@ class AppDb {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS x_seen (
         tweetId TEXT PRIMARY KEY,
+        source TEXT NOT NULL,
+        account TEXT,
+        created INTEGER NOT NULL
+      )
+    ''');
+  }
+
+  Future<void> _createPinterestHistory(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS pinterest_history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        pinId TEXT NOT NULL,
+        board TEXT,
+        author TEXT,
+        title TEXT,
+        pinUrl TEXT,
+        mediaUrl TEXT NOT NULL,
+        thumbUrl TEXT,
+        kind TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'queued',
+        account TEXT,
+        created INTEGER NOT NULL,
+        UNIQUE(pinId, mediaUrl)
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_pinterest_history_created '
+      'ON pinterest_history(created DESC)',
+    );
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS pinterest_seen (
+        pinId TEXT PRIMARY KEY,
         source TEXT NOT NULL,
         account TEXT,
         created INTEGER NOT NULL
