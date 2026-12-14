@@ -1,0 +1,1 @@
+Pinterest pins that lost their preview data, including private, secret-board and video pins, now import again. redv reads the pin data Pinterest renders into the page, picks the best MP4 for videos and ignores related pins.
