@@ -85,7 +85,7 @@ class PinterestClient {
   static final _pinPath = RegExp(r'/pin/(?:[^/]*?--)?(\d{5,30})');
   static final _pinQuery = RegExp(r'[?&]pin_id=(\d{5,30})');
   static final _videoFile = RegExp(
-    r'https://v1\.pinimg\.com/videos/[A-Za-z0-9/._-]+\.(?:mp4|m3u8)',
+    r'https://v[0-9]*\.pinimg\.com/videos/[A-Za-z0-9/._-]+\.(?:mp4|m3u8)',
   );
   static final _ogImage = RegExp(
     r'<meta[^>]+(?:property|name)="og:image"[^>]+content="([^"]+)"'
