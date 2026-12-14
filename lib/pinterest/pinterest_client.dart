@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import '../core/config.dart';
@@ -60,7 +61,7 @@ class PinterestPin {
 /// files in the page markup. The in-app login is only used to open the saved
 /// pins page (and to reach pins that are not public).
 class PinterestClient {
-  PinterestClient({this.cookie});
+  PinterestClient({this.cookie, this.pageLoader});
 
   late final Dio _dio = Dio(
     BaseOptions(
@@ -82,8 +83,21 @@ class PinterestClient {
   /// read as well as public ones.
   final String? Function()? cookie;
 
+  /// Loads one pin page. Tests replace this to exercise the cache and retry
+  /// rules without touching the network.
+  @visibleForTesting
+  final Future<String> Function(String id, String? cookie)? pageLoader;
+
+  /// Pin pages already parsed in this session. The saved-pin import fetches a
+  /// pin once and then queues it; the download worker resolves the same pin
+  /// again, so this saves a second full page fetch per pin.
+  final Map<String, _CachedPin> _cache = {};
+  static const _cacheTtl = Duration(minutes: 30);
+  static const _cacheLimit = 400;
+
   static final _pinPath = RegExp(r'/pin/(?:[^/]*?--)?(\d{5,30})');
   static final _pinQuery = RegExp(r'[?&]pin_id=(\d{5,30})');
+  static final _trailingId = RegExp(r'/(\d{15,30})/?$');
   static final _videoFile = RegExp(
     r'https://v[0-9]*\.pinimg\.com/videos/[A-Za-z0-9/._-]+\.(?:mp4|m3u8)',
   );
@@ -129,7 +143,17 @@ class PinterestClient {
     if (value.isEmpty) return null;
     final path = _pinPath.firstMatch(value);
     if (path != null) return path.group(1);
-    return _pinQuery.firstMatch(value)?.group(1);
+    final query = _pinQuery.firstMatch(value);
+    if (query != null) return query.group(1);
+    // Secret and private boards often link a pin as
+    // `/<user>/<board>/<pin-id>/` instead of `/pin/<pin-id>/`.
+    final parsed = Uri.tryParse(
+      value.contains('://')
+          ? value
+          : 'https://${value.replaceFirst(RegExp(r'^/+'), '')}',
+    );
+    final pathOnly = parsed?.path ?? value.split('?').first;
+    return _trailingId.firstMatch(pathOnly)?.group(1);
   }
 
   static String pinUrl(String id) => 'https://www.pinterest.com/pin/$id/';
@@ -188,11 +212,15 @@ class PinterestClient {
 
     if (_host(target) == 'pin.it') {
       try {
+        final jar = cookie?.call();
         final response = await _dio.get<dynamic>(
           target,
           options: Options(
             responseType: ResponseType.plain,
             validateStatus: (_) => true,
+            headers: {
+              if (jar != null && jar.trim().isNotEmpty) 'Cookie': jar.trim(),
+            },
           ),
         );
         target = response.realUri.toString();
@@ -242,54 +270,103 @@ class PinterestClient {
   }
 
   /// Reads one pin page and returns the media attached to it.
-  Future<PinterestPin> fetchPin(String id) async {
+  ///
+  /// The page is cached for the session, so the import and the download worker
+  /// share one fetch per pin. Pass [refresh] to ask Pinterest again, for
+  /// example after a link failed with a stale session cookie.
+  Future<PinterestPin> fetchPin(String id, {bool refresh = false}) async {
     if (!RegExp(r'^\d{5,30}$').hasMatch(id)) {
       throw PinterestException('That is not a valid Pinterest pin id.');
     }
 
+    final cached = _cache[id];
+    if (!refresh && cached != null && cached.isFresh) return cached.pin;
+    if (cached != null) _cache.remove(id);
+
     Object? lastError;
     int? lastCode;
     for (var attempt = 0; attempt < 3; attempt++) {
+      final jar = cookie?.call();
       try {
-        final jar = cookie?.call();
-        final response = await _dio.get<String>(
-          pinUrl(id),
-          options: Options(
-            responseType: ResponseType.plain,
-            headers: {
-              if (jar != null && jar.trim().isNotEmpty) 'Cookie': jar.trim(),
-            },
-            validateStatus: (_) => true,
-          ),
-        );
-        lastCode = response.statusCode;
-        if (lastCode != null && lastCode >= 400) {
-          lastError = lastCode;
-          if (lastCode == 404) break;
-        } else {
-          final pin = parsePinPage(response.data ?? '', id);
-          if (pin != null && pin.media.isNotEmpty) return pin;
-          lastError = 'no media in page';
+        final html = await (pageLoader ?? _loadPinPage)(id, jar);
+        final pin = parsePinPage(html, id);
+        if (pin != null && pin.media.isNotEmpty) {
+          _remember(id, pin);
+          return pin;
         }
+        lastError = 'no media in page';
+      } on PinterestException catch (e) {
+        lastError = e.message;
+        lastCode = e.code;
+        if (e.code == 401 || e.code == 403 || e.code == 404) break;
       } on DioException catch (e) {
         lastCode = e.response?.statusCode;
         lastError = lastCode ?? e.type.name;
-        if (lastCode == 404) break;
+        if (lastCode == 401 || lastCode == 403 || lastCode == 404) break;
       } catch (e) {
         lastError = e;
       }
-      final wait = lastCode == 429
-          ? Duration(milliseconds: 1600 * (attempt + 1))
-          : const Duration(milliseconds: 500);
-      await Future<void>.delayed(wait);
+      if (attempt == 2) break;
+      // A busy or rate-limited Pinterest gets a longer pause; other failures
+      // only need a short one.
+      await Future<void>.delayed(
+        lastCode == 429
+            ? Duration(milliseconds: 1200 * (attempt + 1))
+            : Duration(milliseconds: 350 * (attempt + 1)),
+      );
     }
 
     throw PinterestException(
-      'Pinterest did not return this pin ($lastError). It may be deleted, '
-      'secret, or the link may be wrong.',
+      lastCode == 401
+          ? 'Pinterest asked you to log in again. Reconnect your Pinterest '
+                'account to download private or secret pins.'
+          : 'Pinterest did not return this pin ($lastError). It may be '
+                'deleted, secret, or the link may be wrong.',
       code: lastCode,
     );
   }
+
+  /// Fetches one pin page with the saved session attached.
+  Future<String> _loadPinPage(String id, String? jar) async {
+    final response = await _dio.get<String>(
+      pinUrl(id),
+      options: Options(
+        responseType: ResponseType.plain,
+        headers: {
+          if (jar != null && jar.trim().isNotEmpty) 'Cookie': jar.trim(),
+        },
+        validateStatus: (_) => true,
+      ),
+    );
+    final code = response.statusCode ?? 0;
+    // A private or secret pin redirects to the login page when the session is
+    // missing or expired, even though the status is 200.
+    if (response.realUri.path.startsWith('/login')) {
+      throw PinterestException(
+        'Pinterest asked you to log in again.',
+        code: 401,
+      );
+    }
+    if (code == 429) {
+      throw PinterestException(
+        'Pinterest is rate limiting the import. Try again in a minute.',
+        code: 429,
+      );
+    }
+    if (code >= 400) {
+      throw PinterestException('Pinterest answered $code.', code: code);
+    }
+    return response.data ?? '';
+  }
+
+  void _remember(String id, PinterestPin pin) {
+    _cache.remove(id);
+    if (_cache.length >= _cacheLimit) _cache.remove(_cache.keys.first);
+    _cache[id] = _CachedPin(pin, DateTime.now().add(_cacheTtl));
+  }
+
+  /// Drops one cached pin, so the next retry asks Pinterest again.
+  void forget(String id) => _cache.remove(id);
 
   /// Parses the JSON-LD block and metadata embedded in a pin page.
   static PinterestPin? parsePinPage(String html, String fallbackId) {
@@ -481,4 +558,13 @@ class PinterestClient {
       images: kind == MediaKind.image ? [target] : const [],
     );
   }
+}
+
+class _CachedPin {
+  const _CachedPin(this.pin, this.expires);
+
+  final PinterestPin pin;
+  final DateTime expires;
+
+  bool get isFresh => DateTime.now().isBefore(expires);
 }

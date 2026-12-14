@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:redv/data/models.dart';
 import 'package:redv/pinterest/pinterest_account.dart';
 import 'package:redv/pinterest/pinterest_client.dart';
+import 'package:redv/pinterest/pinterest_cookies.dart';
 
 String _page(Map<String, Object?> snippet, {String extra = ''}) {
   return '<!DOCTYPE html><html><head>'
@@ -47,6 +48,25 @@ void main() {
         isNull,
       );
       expect(PinterestClient.extractPinId(''), isNull);
+    });
+
+    test('reads pins linked through a secret board path', () {
+      expect(
+        PinterestClient.extractPinId(
+          'https://www.pinterest.com/someone/secret-board/123456789012345678/',
+        ),
+        '123456789012345678',
+      );
+      expect(
+        PinterestClient.extractPinId(
+          '/someone/secret-board/123456789012345678/',
+        ),
+        '123456789012345678',
+      );
+      expect(
+        PinterestClient.extractPinId('https://www.pinterest.com/someone/12345/'),
+        isNull,
+      );
     });
 
     test('treats different link forms of one pin as the same', () {
@@ -130,6 +150,71 @@ void main() {
         'someone',
       );
       expect(PinterestAccount.normalizeUsername(''), isEmpty);
+    });
+  });
+
+  group('Pinterest page fetching', () {
+    String page() => _page({
+          'author': {'alternateName': 'someone'},
+          'headline': 'A private pin',
+          'image': 'https://i.pinimg.com/736x/bd/22/ba/bd22baf79c76b7ae.jpg',
+        });
+
+    test('fetches a pin once and reuses it from the session cache', () async {
+      var calls = 0;
+      final client = PinterestClient(
+        pageLoader: (id, cookie) async {
+          calls++;
+          return page();
+        },
+      );
+      final first = await client.fetchPin('1234567890');
+      final second = await client.fetchPin('1234567890');
+      expect(calls, 1);
+      expect(second.title, first.title);
+      await client.fetchPin('1234567890', refresh: true);
+      expect(calls, 2);
+    });
+
+    test('sends the saved session with every pin fetch', () async {
+      String? seen;
+      final client = PinterestClient(
+        cookie: () => 'auth=1; _auth=1',
+        pageLoader: (id, cookie) async {
+          seen = cookie;
+          return page();
+        },
+      );
+      await client.fetchPin('1234567890');
+      expect(seen, contains('_auth=1'));
+    });
+
+    test('asks the user to reconnect when Pinterest requires a login', () async {
+      final client = PinterestClient(
+        pageLoader: (id, cookie) async {
+          throw PinterestException('login required', code: 401);
+        },
+      );
+      await expectLater(
+        client.fetchPin('1234567890'),
+        throwsA(
+          isA<PinterestException>()
+              .having((e) => e.code, 'code', 401)
+              .having((e) => e.message, 'message', contains('Reconnect')),
+        ),
+      );
+    });
+  });
+
+  group('Pinterest session cookies', () {
+    test('round-trips a jar and finds the auth marker', () {
+      final jar = PinterestCookies.parse('auth=1; _auth=1; csrftoken=abc');
+      expect(PinterestCookies.hasAuthCookie(jar), isTrue);
+      expect(PinterestCookies.encode(jar), contains('_auth=1'));
+      expect(
+        PinterestCookies.hasAuthCookie(PinterestCookies.parse('csrftoken=abc')),
+        isFalse,
+      );
     });
   });
 

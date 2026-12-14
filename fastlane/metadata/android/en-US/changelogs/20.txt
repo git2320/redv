@@ -1,0 +1,1 @@
+Private and secret Pinterest board pins now download. Pin resolution is faster and runs four at a time, with each pin fetched once, and the download queue runs four jobs at once.

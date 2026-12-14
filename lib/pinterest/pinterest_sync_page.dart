@@ -20,8 +20,9 @@ import 'pinterest_login_page.dart';
 /// through the grid and imports the media from every pin it finds.
 ///
 /// The grid is rendered by JavaScript, so the pin ids are read from the DOM
-/// while the page scrolls. Each pin is then resolved from its public page,
-/// which names the original image or MP4 that the normal download queue uses.
+/// while the page scrolls. The pins are then resolved with the saved session
+/// attached, several at a time, so private and secret board pins download as
+/// well as public ones.
 class PinterestSyncPage extends StatefulWidget {
   const PinterestSyncPage({super.key});
 
@@ -53,9 +54,20 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
     (() => {
       const out = {};
       const add = (href) => {
-        const match = /\/pin\/(?:[^/]*?--)?(\d{5,30})/.exec(href || '');
-        if (!match) return;
-        out[match[1]] = true;
+        const value = href || '';
+        const direct = /\/pin\/(?:[^/]*?--)?(\d{5,30})/.exec(value);
+        if (direct) {
+          out[direct[1]] = true;
+          return;
+        }
+        const query = /[?&]pin_id=(\d{5,30})/.exec(value);
+        if (query) {
+          out[query[1]] = true;
+          return;
+        }
+        // Secret and private boards link pins as /user/board/<pin-id>/.
+        const board = /\/(\d{15,30})\/?$/.exec(value);
+        if (board) out[board[1]] = true;
       };
 
       // Everything after a "More ideas" heading is a recommendation, not a
@@ -159,9 +171,31 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
       }
     } catch (_) {}
     _started = true;
+    // The WebView may have refreshed the session while the page loaded, so
+    // keep the stored jar current before resolving private pins with it.
+    await _refreshSession();
     await Future<void>.delayed(const Duration(milliseconds: 1600));
     if (!mounted) return;
     unawaited(_collect());
+  }
+
+  /// Copies the live WebView cookies back to the encrypted account store, so
+  /// pin pages use the same session as the saved-pins page. A secret or private
+  /// pin is invisible to an outdated jar.
+  Future<void> _refreshSession() async {
+    if (!mounted) return;
+    try {
+      final cookies = await PinterestCookies.readFromWebView();
+      if (!mounted) return;
+      if (!PinterestCookies.hasAuthCookie(cookies)) return;
+      final jar = PinterestCookies.encode(cookies);
+      if (jar.isEmpty) return;
+      final account = context.read<PinterestAccount>();
+      if (jar == (account.cookie ?? '')) return;
+      await account.connect(jar, username: account.username);
+    } catch (_) {
+      // The stored jar is still used when the WebView cannot be read.
+    }
   }
 
   static bool _isLoginPath(String path) =>
@@ -270,12 +304,21 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
     await _import();
   }
 
+  /// How many pin pages are fetched at once. Four keeps a long board moving
+  /// without hammering Pinterest or the phone's radio.
+  static const _pinWorkers = 4;
+
   Future<void> _import() async {
+    if (!mounted) return;
     setState(() {
       _importing = true;
       _progress = 0;
       _status = 'Resolving ${_pins.length} pins…';
     });
+
+    // Pull any cookie Pinterest refreshed while the grid was loading.
+    await _refreshSession();
+    if (!mounted) return;
 
     final client = context.read<PinterestClient>();
     final history = context.read<PinterestHistoryStore>();
@@ -284,96 +327,134 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
     final account = context.read<PinterestAccount>();
     final accountName = account.username;
     final ids = _pins.toList(growable: false);
+    final total = ids.length;
+    var next = 0;
+    var checked = 0;
 
-    for (var i = 0; i < ids.length; i++) {
-      if (!mounted || _stopImporting) break;
-      final id = ids[i];
-      if (history.hasSeen(id) || history.hasPin(id)) {
-        _skipped++;
-      } else {
-        try {
-          final pin = await client.fetchPin(id);
+    // Fetches run in parallel, but history and queue writes stay in order so
+    // two workers cannot claim the same media at the same moment.
+    var commit = Future<void>.value();
+    Future<void> serial(Future<void> Function() action) {
+      final run = commit.then((_) => action());
+      commit = run.catchError((_) {});
+      return run;
+    }
+
+    Future<void> commitPin(PinterestPin pin, String id) async {
+      final inLibrary = library.all.any(
+        (item) => PinterestClient.isSamePin(item.sourceUrl ?? '', pin.url),
+      );
+      final known = inLibrary || downloads.isKnown(pin.url);
+      var allKnown = pin.media.isNotEmpty;
+      final mediaSaved = <String, bool>{};
+      for (final media in pin.media) {
+        final saved =
+            downloads.knowsMedia(media.url) || history.hasMediaUrl(media.url);
+        mediaSaved[media.url] = saved;
+        if (!saved) allKnown = false;
+      }
+      // A pin whose media is already saved under another pin does not need a
+      // second queue entry.
+      if (!known && !allKnown) {
+        await downloads.enqueue(pin.url, title: pin.title);
+        _queuedPins++;
+      }
+      final stamp = DateTime.now().millisecondsSinceEpoch;
+      final rows = <PinterestHistoryItem>[];
+      for (var index = 0; index < pin.media.length; index++) {
+        final media = pin.media[index];
+        rows.add(
+          PinterestHistoryItem(
+            pinId: id,
+            author: pin.author,
+            title: pin.title,
+            pinUrl: pin.url,
+            mediaUrl: media.url,
+            thumbUrl: media.thumbUrl,
+            kind: media.kind,
+            status: (known || mediaSaved[media.url] == true)
+                ? 'saved'
+                : 'queued',
+            account: accountName,
+            createdAt: stamp + index,
+          ),
+        );
+      }
+      _queuedMedia += await history.addAll(
+        rows,
+        pinId: id,
+        source: 'saved',
+        account: accountName,
+      );
+    }
+
+    Future<void> worker() async {
+      while (true) {
+        if (!mounted || _stopImporting) return;
+        final index = next;
+        if (index >= total) return;
+        next++;
+        final id = ids[index];
+
+        PinterestPin? pin;
+        if (history.hasSeen(id) || history.hasPin(id)) {
+          _skipped++;
+        } else {
+          try {
+            pin = await client.fetchPin(id);
+          } on PinterestException catch (e) {
+            _failed++;
+            // A deleted, private-without-session or forbidden pin is not worth
+            // fetching again on the next import.
+            if (e.code == 403 || e.code == 404) {
+              try {
+                await serial(
+                  () => history.markSeen(
+                    id,
+                    source: 'saved',
+                    account: accountName,
+                  ),
+                );
+              } catch (_) {}
+            }
+          } catch (_) {
+            _failed++;
+          }
+        }
+
+        if (pin != null) {
           if (pin.media.isEmpty) {
-            await history.markSeen(
-              id,
-              source: 'saved',
-              account: accountName,
-            );
-            _skipped++;
-          } else {
-            final inLibrary = library.all.any(
-              (item) => PinterestClient.isSamePin(
-                item.sourceUrl ?? '',
-                pin.url,
-              ),
-            );
-            final known = inLibrary || downloads.isKnown(pin.url);
-            var allKnown = pin.media.isNotEmpty;
-            final mediaSaved = <String, bool>{};
-            for (final media in pin.media) {
-              final saved = downloads.knowsMedia(media.url) ||
-                  history.hasMediaUrl(media.url);
-              mediaSaved[media.url] = saved;
-              if (!saved) allKnown = false;
-            }
-            // A pin whose media is already saved under another pin does not
-            // need a second queue entry.
-            if (!known && !allKnown) {
-              await downloads.enqueue(pin.url, title: pin.title);
-              _queuedPins++;
-            }
-            final stamp = DateTime.now().millisecondsSinceEpoch;
-            final rows = <PinterestHistoryItem>[];
-            for (var index = 0; index < pin.media.length; index++) {
-              final media = pin.media[index];
-              rows.add(
-                PinterestHistoryItem(
-                  pinId: id,
-                  author: pin.author,
-                  title: pin.title,
-                  pinUrl: pin.url,
-                  mediaUrl: media.url,
-                  thumbUrl: media.thumbUrl,
-                  kind: media.kind,
-                  status: (known || mediaSaved[media.url] == true)
-                      ? 'saved'
-                      : 'queued',
+            try {
+              await serial(
+                () => history.markSeen(
+                  id,
+                  source: 'saved',
                   account: accountName,
-                  createdAt: stamp + index,
                 ),
               );
+            } catch (_) {}
+            _skipped++;
+          } else {
+            try {
+              await serial(() => commitPin(pin!, id));
+            } catch (_) {
+              _failed++;
             }
-            _queuedMedia += await history.addAll(
-              rows,
-              pinId: id,
-              source: 'saved',
-              account: accountName,
-            );
           }
-        } on PinterestException catch (e) {
-          _failed++;
-          if (e.code == 404 || e.code == 403) {
-            await history.markSeen(
-              id,
-              source: 'saved',
-              account: accountName,
-            );
-          }
-        } catch (_) {
-          _failed++;
+        }
+
+        checked++;
+        if (mounted) {
+          setState(() {
+            _progress = checked / total;
+            _status =
+                'Checked $checked of $total pins · $_queuedMedia media';
+          });
         }
       }
-
-      if (mounted) {
-        setState(() {
-          _progress = (i + 1) / ids.length;
-          _status =
-              'Checked ${i + 1} of ${ids.length} pins · '
-              '$_queuedMedia media';
-        });
-      }
-      await Future<void>.delayed(const Duration(milliseconds: 260));
     }
+
+    await Future.wait(List.generate(_pinWorkers, (_) => worker()));
 
     if (!mounted) return;
     setState(() {

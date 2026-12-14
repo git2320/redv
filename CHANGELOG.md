@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.10.0
+
+### Pinterest
+
+- Private and secret board pins now download. The import reads the live session
+  from the Pinterest WebView before resolving, so pin pages use the same fresh
+  cookie as the saved-pins page.
+- Pins linked as `/<user>/<board>/<pin-id>/` are recognised as well as
+  `/pin/<pin-id>/` links.
+- Resolution is much faster: every pin is fetched once, cached for the session,
+  and up to four pins resolve at the same time. The download queue no longer
+  fetches the same pin page a second time.
+- A session that expired during the import now asks you to reconnect Pinterest
+  instead of reporting the pin as missing.
+
+### Downloads
+
+- The queue processes four downloads at once, and a pin with several photos
+  downloads up to three of them in parallel.
+
 ## 1.9.0
 
 ### Pinterest

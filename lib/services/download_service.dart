@@ -60,6 +60,11 @@ class DownloadService extends ChangeNotifier {
   bool _pumping = false;
   int _lastProgressTick = 0;
 
+  /// Queue entries processed at once. An image pin can additionally download
+  /// several of its photos at the same time, see [_parallelImages].
+  static const int _parallelItems = 4;
+  static const int _parallelImages = 3;
+
   bool get isBusy => _runningIds.isNotEmpty || _pumping;
 
   static String _postKey(String url) {
@@ -157,7 +162,7 @@ class DownloadService extends ChangeNotifier {
     notifyListeners();
     try {
       while (true) {
-        const limit = 3;
+        const limit = _parallelItems;
         final pending = queue.items.where((e) => e.status == QueueStatus.queued).toList();
         final running = _runningIds.length;
         if (pending.isEmpty) {
@@ -284,15 +289,18 @@ class DownloadService extends ChangeNotifier {
       );
 
       if (resolved.kind == MediaKind.image && resolved.images.isNotEmpty) {
+        final count = resolved.images.length;
+        final jobs =
+            <({int index, String url, String target, String mediaKey})>[];
         var index = 0;
         for (final imageUrl in resolved.images) {
           index++;
           final mediaKey = _mediaKey(imageUrl);
           if (mediaKey.isNotEmpty && knowsMedia(imageUrl)) {
             // The same photo was already saved from another post or tweet.
-            if (resolved.images.length > 1) {
+            if (count > 1) {
               await queue.update(current.copyWith(
-                progress: 0.2 + 0.8 * index / resolved.images.length,
+                progress: 0.2 + 0.8 * index / count,
               ));
             }
             continue;
@@ -302,36 +310,50 @@ class DownloadService extends ChangeNotifier {
             claimedMedia.add(mediaKey);
           }
           final ext = _extensionFor(imageUrl, '.jpg');
+          // Paths are reserved in order, before the parallel downloads start,
+          // so two photos of one pin cannot pick the same file name.
           final target = uniquePath(
             settings.downloadDir,
-            resolved.images.length > 1 ? '$baseName ($index)' : baseName,
+            count > 1 ? '$baseName ($index)' : baseName,
             ext,
           );
+          jobs.add((
+            index: index,
+            url: imageUrl,
+            target: target,
+            mediaKey: mediaKey,
+          ));
+        }
+
+        var finished = 0;
+        await _forEachLimited(jobs, _parallelImages, (job, _) async {
           await _dio.download(
-            imageUrl,
-            target,
+            job.url,
+            job.target,
             cancelToken: token,
-            options: Options(headers: _headersFor(imageUrl)),
+            options: Options(headers: _headersFor(job.url)),
           );
-          final file = File(target);
+          final file = File(job.target);
           // Images are their own thumbnail; no extra file is generated or
           // downloaded for them. GIFs and videos still get a still frame.
           await _addToLibrary(MediaItem(
-            path: target,
+            path: job.target,
             thumbPath: null,
-            title: resolved.images.length > 1 ? '$displayTitle ($index)' : displayTitle,
+            title: count > 1 ? '$displayTitle (${job.index})' : displayTitle,
             subreddit: resolved.subreddit,
             author: resolved.author,
             sourceUrl: item.url,
-            mediaUrl: mediaKey.isEmpty ? null : mediaKey,
+            mediaUrl: job.mediaKey.isEmpty ? null : job.mediaKey,
             kind: MediaKind.image,
             sizeBytes: await file.length(),
-            createdAt: stamp + index,
+            createdAt: stamp + job.index,
           ));
-          if (resolved.images.length > 1) {
-            await queue.update(current.copyWith(progress: 0.2 + 0.8 * index / resolved.images.length));
-          }
-        }
+          finished++;
+          await queue.update(current.copyWith(
+            progress: 0.2 + 0.8 * finished / (jobs.isEmpty ? 1 : jobs.length),
+          ));
+        });
+
         await queue.update(current.copyWith(
           status: QueueStatus.done,
           progress: 1,
@@ -495,6 +517,27 @@ class DownloadService extends ChangeNotifier {
         } catch (_) {}
       }
     }
+  }
+
+  /// Runs [action] for every value with at most [limit] calls in flight.
+  Future<void> _forEachLimited<T>(
+    List<T> values,
+    int limit,
+    Future<void> Function(T value, int index) action,
+  ) async {
+    if (values.isEmpty) return;
+    final workers =
+        limit < 1 ? 1 : (limit > values.length ? values.length : limit);
+    var next = 0;
+    Future<void> worker() async {
+      while (true) {
+        final index = next++;
+        if (index >= values.length) return;
+        await action(values[index], index);
+      }
+    }
+
+    await Future.wait(List.generate(workers, (_) => worker()));
   }
 
   Map<String, String> _headersFor(String url) {
