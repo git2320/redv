@@ -1,14 +1,15 @@
 redv is a free, open-source media library for Android. It saves photos, GIFs
-and videos from Reddit and X (Twitter), keeps them in a searchable offline
-library, hides private files in an encrypted vault and edits clips with
+and videos from Reddit, X (Twitter) and Pinterest, keeps them in a searchable
+offline library, hides private files in an encrypted vault and edits clips with
 built-in FFmpeg tools. No ads, no subscriptions, no locked features, no
 accounts required for the app itself.
 
 DOWNLOAD AND IMPORT
 
 Paste one link or a whole list of links, share a link to redv from any app, or
-open Reddit and X links directly. Reddit posts, galleries, i.redd.it images and
-v.redd.it videos are resolved automatically, including DASH video that is muxed
+open Reddit, X and Pinterest links directly. Reddit posts, galleries,
+i.redd.it images and v.redd.it videos are resolved automatically, including DASH
+video that is muxed
 with FFmpeg. X posts are resolved into their original photos, highest-bitrate
 MP4s and GIFs. Direct MP4, WebM, MOV, MKV, JPG, PNG, WebP, GIF, MP3, M4A, AAC
 and WAV links work too. Three downloads run in parallel with live progress,
@@ -22,6 +23,14 @@ videos at the highest MP4 bitrate and animated GIFs stay GIFs. An import history
 lists every file with its author, type and live download status, so failed
 items can be retried. Posts are matched by tweet id and direct media URL, so
 running an import again only adds media you do not already have.
+
+PINTEREST IMPORT
+
+Connect a Pinterest account and import every image and video from your saved-pins
+page. Images are saved at original size and video pins as the highest-resolution
+MP4. An import history shows each file with its pin, author and live download
+status. Pins are matched by pin id and direct media URL, so pins saved to several
+boards are only downloaded once, and a second import only adds new saves.
 
 REDDIT ACCOUNT
 
