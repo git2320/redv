@@ -15,7 +15,7 @@ class AppDb {
     final path = p.join(dir.path, 'redv.db');
     final db = await openDatabase(
       path,
-      version: 4,
+      version: 5,
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: _create,
       onUpgrade: _upgrade,
@@ -90,6 +90,15 @@ class AppDb {
     }
     if (oldVersion < 4) {
       await _createPinterestHistory(db);
+    }
+    if (oldVersion < 5) {
+      // 1.10.0 marked a pin as seen when its page could not be resolved, so a
+      // private pin that failed once stayed skipped. Drop those markers and
+      // let the improved resolver try them again.
+      await db.rawDelete(
+        'DELETE FROM pinterest_seen WHERE pinId NOT IN '
+        '(SELECT DISTINCT pinId FROM pinterest_history)',
+      );
     }
   }
 

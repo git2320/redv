@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.10.1
+
+### Pinterest
+
+- The import no longer scans Pinterest's default saved tab, which can show an
+  ideas feed. Import stays disabled there until you open a private board or pin,
+  and then only that page's pins are read. Recommendation pins are no longer
+  queued by accident.
+- Secret-board pins are found from their `/<user>/<board>/<pin-id>/` links, not
+  only from `/pin/<id>/` cards.
+- redv remembers the board you imported and reopens it next time, so the saved
+  tab's ideas feed is skipped. The bookmark button in the import bar returns to
+  the saved tab.
+- Private pins are fetched from the exact board link they were saved under,
+  with the live session attached, and fall back to `/pin/<id>/` when that link
+  is gone.
+- A single pin page imports only that pin, not the related pins below it.
+- Pins that failed once are no longer marked as seen, so the next import retries
+  them. The update also clears the old failure markers left by 1.10.0.
+- Images whose `originals` file is missing now fall back to the largest
+  available CDN size instead of failing.
+
+### Settings
+
+- Every row now uses the same tinted icon shape and one icon family, so switches
+  and navigation rows line up.
+
 ## 1.10.0
 
 ### Pinterest

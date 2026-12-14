@@ -327,12 +327,7 @@ class DownloadService extends ChangeNotifier {
 
         var finished = 0;
         await _forEachLimited(jobs, _parallelImages, (job, _) async {
-          await _dio.download(
-            job.url,
-            job.target,
-            cancelToken: token,
-            options: Options(headers: _headersFor(job.url)),
-          );
+          await _downloadImage(job.url, job.target, token);
           final file = File(job.target);
           // Images are their own thumbnail; no extra file is generated or
           // downloaded for them. GIFs and videos still get a still frame.
@@ -516,6 +511,41 @@ class DownloadService extends ChangeNotifier {
           if (await file.exists()) await file.delete();
         } catch (_) {}
       }
+    }
+  }
+
+  /// Downloads a Pinterest image, falling back to a smaller CDN size when the
+  /// `originals` file does not exist (some private and older pins only keep a
+  /// resized copy).
+  Future<void> _downloadImage(
+    String url,
+    String target,
+    CancelToken token,
+  ) async {
+    try {
+      await _dio.download(
+        url,
+        target,
+        cancelToken: token,
+        options: Options(headers: _headersFor(url)),
+      );
+      return;
+    } on DioException catch (e) {
+      if (e.response?.statusCode != 404) rethrow;
+      for (final fallback in PinterestClient.sizedFallbacks(url)) {
+        try {
+          await _dio.download(
+            fallback,
+            target,
+            cancelToken: token,
+            options: Options(headers: _headersFor(fallback)),
+          );
+          return;
+        } on DioException catch (fallbackError) {
+          if (fallbackError.response?.statusCode != 404) rethrow;
+        }
+      }
+      rethrow;
     }
   }
 

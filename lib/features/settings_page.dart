@@ -46,7 +46,7 @@ class SettingsPage extends StatelessWidget {
         children: [
           SectionHeader(l.t('settings_appearance')),
           SectionTile(
-            icon: Icons.palette_outlined,
+            icon: Icons.palette_rounded,
             title: l.t('theme'),
             subtitle: switch (settings.themeMode) {
               ThemeMode.light => l.t('theme_light'),
@@ -63,43 +63,38 @@ class SettingsPage extends StatelessWidget {
           ),
           SectionHeader(l.t('settings_downloads')),
           SectionTile(
-            icon: Icons.folder_outlined,
+            icon: Icons.folder_rounded,
             title: l.t('download_folder'),
             subtitle: settings.downloadDir,
             onTap: () => _pickFolder(context),
           ),
-          SwitchListTile(
-            secondary: const Icon(Icons.wifi_rounded),
-            title: Text(l.t('wifi_only')),
-            subtitle: Text(l.t('wifi_only_sub'), style: const TextStyle(fontSize: 12)),
+          SectionSwitch(
+            icon: Icons.wifi_rounded,
+            title: l.t('wifi_only'),
+            subtitle: l.t('wifi_only_sub'),
             value: settings.wifiOnly,
             onChanged: settings.setWifiOnly,
           ),
-          SwitchListTile(
-            secondary: const Icon(Icons.high_quality_rounded),
-            title: Text(l.t('highest_quality')),
-            subtitle: Text(l.t('highest_quality_sub'), style: const TextStyle(fontSize: 12)),
+          SectionSwitch(
+            icon: Icons.high_quality_rounded,
+            title: l.t('highest_quality'),
+            subtitle: l.t('highest_quality_sub'),
             value: settings.highestQuality,
             onChanged: settings.setHighestQuality,
           ),
-          SwitchListTile(
-            secondary: const Icon(Icons.smart_display_outlined),
-            title: const Text('System video surface'),
-            subtitle: const Text(
-              'Fixes green or blurred video on some phones. Turn off if video '
-              'does not appear.',
-              style: TextStyle(fontSize: 12),
-            ),
+          SectionSwitch(
+            icon: Icons.smart_display_rounded,
+            title: 'System video surface',
+            subtitle:
+                'Fixes green or blurred video on some phones. Turn off if video '
+                'does not appear.',
             value: settings.useSurfaceView,
             onChanged: settings.setUseSurfaceView,
           ),
-          SwitchListTile(
-            secondary: const Icon(Icons.headphones_rounded),
-            title: const Text('Background audio'),
-            subtitle: const Text(
-              'Keep playing audio when the screen is off',
-              style: TextStyle(fontSize: 12),
-            ),
+          SectionSwitch(
+            icon: Icons.headphones_rounded,
+            title: 'Background audio',
+            subtitle: 'Keep playing audio when the screen is off',
             value: settings.backgroundAudio,
             onChanged: settings.setBackgroundAudio,
           ),
@@ -110,7 +105,7 @@ class SettingsPage extends StatelessWidget {
             subtitle: '${formatBytes(store.totalBytes)} · ${store.library.length} items',
           ),
           SectionTile(
-            icon: Icons.delete_outline_rounded,
+            icon: Icons.delete_rounded,
             title: l.t('trash'),
             subtitle: '${store.trashed.length} items',
             onTap: () => pushPage(context, const TrashPage()),
@@ -126,25 +121,20 @@ class SettingsPage extends StatelessWidget {
                 : 'Connect to fetch your saved posts',
             onTap: () => pushPage(context, const RedditAccountPage()),
           ),
-          SwitchListTile(
-            secondary: const Icon(Icons.autorenew_rounded),
-            title: const Text('Auto-download saved media'),
-            subtitle: Text(
-              account.connected
-                  ? 'Fetch new saved images and videos when redv opens'
-                  : 'Connect Reddit first; this applies after you connect',
-              style: const TextStyle(fontSize: 12),
-            ),
+          SectionSwitch(
+            icon: Icons.autorenew_rounded,
+            title: 'Auto-download saved media',
+            subtitle: account.connected
+                ? 'Fetch new saved images and videos when redv opens'
+                : 'Connect Reddit first; this applies after you connect',
             value: settings.autoDownloadSaved,
             onChanged: settings.setAutoDownloadSaved,
           ),
-          SwitchListTile(
-            secondary: const Icon(Icons.sync_rounded),
-            title: const Text('Background saved sync'),
-            subtitle: const Text(
-              'Also sync new saved posts every 6 hours while redv is closed',
-              style: TextStyle(fontSize: 12),
-            ),
+          SectionSwitch(
+            icon: Icons.sync_rounded,
+            title: 'Background saved sync',
+            subtitle:
+                'Also sync new saved posts every 6 hours while redv is closed',
             value: settings.backgroundSavedSync,
             onChanged: (value) async {
               await settings.setBackgroundSavedSync(value);
@@ -175,10 +165,10 @@ class SettingsPage extends StatelessWidget {
             onTap: () => pushPage(context, const PinterestAccountPage()),
           ),
           SectionHeader(l.t('settings_backup')),
-          SwitchListTile(
-            secondary: const Icon(Icons.cloud_upload_outlined),
-            title: Text(l.t('auto_backup')),
-            subtitle: Text(l.t('auto_backup_sub'), style: const TextStyle(fontSize: 12)),
+          SectionSwitch(
+            icon: Icons.cloud_upload_rounded,
+            title: l.t('auto_backup'),
+            subtitle: l.t('auto_backup_sub'),
             value: settings.autoBackup,
             onChanged: settings.setAutoBackup,
           ),
@@ -196,19 +186,16 @@ class SettingsPage extends StatelessWidget {
           ),
           SectionHeader(l.t('settings_privacy')),
           SectionTile(
-            icon: Icons.lock_outline_rounded,
+            icon: Icons.lock_rounded,
             title: 'Vault',
             subtitle: 'PIN, decoy PIN, biometrics',
             color: AppTheme.vault,
             onTap: () => showSnack(context, 'Open the Vault tab to manage it'),
           ),
-          SwitchListTile(
-            secondary: const Icon(Icons.move_to_inbox_rounded),
-            title: const Text('Auto-vault new media'),
-            subtitle: const Text(
-              'New images, GIFs and videos go straight to the Vault',
-              style: TextStyle(fontSize: 12),
-            ),
+          SectionSwitch(
+            icon: Icons.move_to_inbox_rounded,
+            title: 'Auto-vault new media',
+            subtitle: 'New images, GIFs and videos go straight to the Vault',
             value: settings.autoVaultNewMedia,
             onChanged: (value) async {
               if (value && !context.read<VaultService>().hasPin) {
@@ -220,7 +207,7 @@ class SettingsPage extends StatelessWidget {
           ),
           SectionHeader(l.t('settings_about')),
           SectionTile(
-            icon: Icons.info_outline_rounded,
+            icon: Icons.info_rounded,
             title: l.t('about'),
             subtitle: '${AppConfig.appName} ${AppConfig.version} · ${AppConfig.packageId}',
             onTap: () => _about(context),
@@ -235,7 +222,7 @@ class SettingsPage extends StatelessWidget {
             ),
           ),
           SectionTile(
-            icon: Icons.bug_report_outlined,
+            icon: Icons.bug_report_rounded,
             title: 'Share diagnostics',
             subtitle: 'Export the debug log to help fix a problem',
             onTap: () => _shareDiagnostics(context),
@@ -269,9 +256,9 @@ class SettingsPage extends StatelessWidget {
             }.entries)
               ListTile(
                 leading: Icon(switch (entry.key) {
-                  ThemeMode.light => Icons.light_mode_outlined,
-                  ThemeMode.dark => Icons.dark_mode_outlined,
-                  ThemeMode.system => Icons.brightness_auto_outlined,
+                  ThemeMode.light => Icons.light_mode_rounded,
+                  ThemeMode.dark => Icons.dark_mode_rounded,
+                  ThemeMode.system => Icons.brightness_auto_rounded,
                 }),
                 title: Text(entry.value),
                 trailing: settings.themeMode == entry.key ? const Icon(Icons.check_rounded) : null,
@@ -389,13 +376,13 @@ class SettingsPage extends StatelessWidget {
             const SizedBox(height: 16),
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.privacy_tip_outlined),
+              leading: const Icon(Icons.privacy_tip_rounded),
               title: const Text('Privacy policy'),
               onTap: () => launchUrl(Uri.parse(AppConfig.privacyUrl), mode: LaunchMode.externalApplication),
             ),
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.description_outlined),
+              leading: const Icon(Icons.description_rounded),
               title: const Text('Terms of use'),
               onTap: () => launchUrl(Uri.parse(AppConfig.termsUrl), mode: LaunchMode.externalApplication),
             ),
