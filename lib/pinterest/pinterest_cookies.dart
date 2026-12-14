@@ -44,7 +44,7 @@ class PinterestCookies {
   }
 
   static bool hasAuthCookie(Map<String, String> cookies) =>
-      (cookies['_auth'] ?? '') == '1';
+      (cookies['_auth'] ?? '') == '1' || (cookies['auth'] ?? '') == '1';
 
   /// True when the WebView cookie store already has a Pinterest session.
   static Future<bool> hasSession() async {

@@ -1,0 +1,1 @@
+Pinterest import now opens the board you used last and waits until you open a private board or pin, so it no longer picks up the ideas feed. Secret-board pins download with your session, and Settings rows share one icon style.

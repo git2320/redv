@@ -24,8 +24,10 @@ subscriptions or locked features.
   photos, highest-bitrate MP4s, GIFs kept as GIF. Posts are matched by tweet id
   and media URL, so re-imports never save the same file twice.
 - **Pinterest** — connect your account and import every image and video from
-  your saved pins, including private and secret boards. Original-size images,
-  MP4 videos, parallel resolution, pin and media-URL dedupe.
+  your saved pins, including private and secret boards. Open the board or pin in
+  the import page, then tap Import, so Pinterest's ideas feed is never picked up.
+  Original-size images, MP4 videos, parallel resolution, pin and media-URL
+  dedupe.
 - **Reddit** — in-app login, saved-post sync and optional auto-download.
 - **Library** — search, sort, type filters, collections, tags, multi-select,
   full-screen viewer with scrub, 10-second skip and 0.5×–2× speed.

@@ -69,6 +69,55 @@ void main() {
       );
     });
 
+    test('recognizes a board address for the account', () {
+      expect(
+        PinterestAccount.isBoardUrlFor(
+          'https://www.pinterest.com/someone/secret-board/',
+          'someone',
+        ),
+        isTrue,
+      );
+      expect(
+        PinterestAccount.isBoardUrlFor(
+          'https://www.pinterest.com/Someone/Secret-Board/ideas/',
+          '@someone',
+        ),
+        isTrue,
+      );
+      expect(
+        PinterestAccount.isBoardUrlFor(
+          'https://www.pinterest.com/someone/_saved/',
+          'someone',
+        ),
+        isFalse,
+      );
+      expect(
+        PinterestAccount.isBoardUrlFor(
+          'https://www.pinterest.com/pin/123456789012345678/',
+          'someone',
+        ),
+        isFalse,
+      );
+      expect(
+        PinterestAccount.isBoardUrlFor(
+          'https://www.pinterest.com/other/secret-board/',
+          'someone',
+        ),
+        isFalse,
+      );
+      expect(
+        PinterestAccount.isBoardUrlFor(
+          'https://www.pinterest.com/someone/',
+          'someone',
+        ),
+        isFalse,
+      );
+      expect(
+        PinterestAccount.isBoardUrlFor('/someone/secret-board/', 'someone'),
+        isFalse,
+      );
+    });
+
     test('treats different link forms of one pin as the same', () {
       const a = 'https://www.pinterest.com/pin/1234567890/';
       const b = 'https://uk.pinterest.com/pin/a-slug--1234567890/?nic=1';
@@ -189,6 +238,66 @@ void main() {
       expect(seen, contains('_auth=1'));
     });
 
+    test('fetches the exact board link a private pin was saved under', () async {
+      final seen = <String>[];
+      final client = PinterestClient(
+        pageLoader: (url, cookie) async {
+          seen.add(url);
+          return page();
+        },
+      );
+      await client.fetchPin(
+        '123456789012345678',
+        pageUrl:
+            'https://www.pinterest.com/someone/private-board/123456789012345678/',
+      );
+      expect(
+        seen.single,
+        'https://www.pinterest.com/someone/private-board/123456789012345678/',
+      );
+    });
+
+    test('falls back to the canonical page when the board link is missing',
+        () async {
+      final seen = <String>[];
+      final client = PinterestClient(
+        pageLoader: (url, cookie) async {
+          seen.add(url);
+          if (seen.length == 1) {
+            throw PinterestException('missing', code: 404);
+          }
+          return page();
+        },
+      );
+      await client.fetchPin(
+        '123456789012345678',
+        pageUrl:
+            'https://www.pinterest.com/someone/private-board/123456789012345678/',
+      );
+      expect(seen, hasLength(2));
+      expect(
+        seen.last,
+        'https://www.pinterest.com/pin/123456789012345678/',
+      );
+    });
+
+    test('offers smaller CDN sizes for a missing original', () {
+      final fallbacks = PinterestClient.sizedFallbacks(
+        'https://i.pinimg.com/originals/bd/22/ba/bd22baf79c76b7ae.jpg',
+      );
+      expect(fallbacks, hasLength(3));
+      expect(
+        fallbacks.first,
+        'https://i.pinimg.com/736x/bd/22/ba/bd22baf79c76b7ae.jpg',
+      );
+      expect(
+        PinterestClient.sizedFallbacks(
+          'https://i.pinimg.com/736x/bd/22/ba/bd22baf79c76b7ae.jpg',
+        ),
+        isEmpty,
+      );
+    });
+
     test('asks the user to reconnect when Pinterest requires a login', () async {
       final client = PinterestClient(
         pageLoader: (id, cookie) async {
@@ -211,6 +320,10 @@ void main() {
       final jar = PinterestCookies.parse('auth=1; _auth=1; csrftoken=abc');
       expect(PinterestCookies.hasAuthCookie(jar), isTrue);
       expect(PinterestCookies.encode(jar), contains('_auth=1'));
+      expect(
+        PinterestCookies.hasAuthCookie(PinterestCookies.parse('auth=1')),
+        isTrue,
+      );
       expect(
         PinterestCookies.hasAuthCookie(PinterestCookies.parse('csrftoken=abc')),
         isFalse,

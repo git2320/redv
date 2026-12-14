@@ -20,9 +20,10 @@ import 'pinterest_login_page.dart';
 /// through the grid and imports the media from every pin it finds.
 ///
 /// The grid is rendered by JavaScript, so the pin ids are read from the DOM
-/// while the page scrolls. The pins are then resolved with the saved session
-/// attached, several at a time, so private and secret board pins download as
-/// well as public ones.
+/// while the page scrolls. Pinterest's saved tab can open on an ideas feed, so
+/// the import waits for you to open the board or pin you want and then tap
+/// Import. Pins are resolved with the saved session attached, several at a
+/// time, so private and secret board pins download as well as public ones.
 class PinterestSyncPage extends StatefulWidget {
   const PinterestSyncPage({super.key});
 
@@ -34,7 +35,9 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
   late final WebViewController _controller;
 
   final Set<String> _pins = {};
-  bool _started = false;
+  final Map<String, String> _pinLinks = {};
+  bool _ready = false;
+  bool _onSavedTab = false;
   bool _collecting = false;
   bool _importing = false;
   bool _done = false;
@@ -55,19 +58,22 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
       const out = {};
       const add = (href) => {
         const value = href || '';
+        let id = '';
         const direct = /\/pin\/(?:[^/]*?--)?(\d{5,30})/.exec(value);
         if (direct) {
-          out[direct[1]] = true;
-          return;
+          id = direct[1];
+        } else {
+          const query = /[?&]pin_id=(\d{5,30})/.exec(value);
+          if (query) {
+            id = query[1];
+          } else {
+            // Secret and private boards link pins as /user/board/<pin-id>/.
+            const board = /\/(\d{15,30})\/?$/.exec(value);
+            if (board) id = board[1];
+          }
         }
-        const query = /[?&]pin_id=(\d{5,30})/.exec(value);
-        if (query) {
-          out[query[1]] = true;
-          return;
-        }
-        // Secret and private boards link pins as /user/board/<pin-id>/.
-        const board = /\/(\d{15,30})\/?$/.exec(value);
-        if (board) out[board[1]] = true;
+        if (!id) return;
+        if (!out[id]) out[id] = value;
       };
 
       // Everything after a "More ideas" heading is a recommendation, not a
@@ -83,15 +89,17 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
       const cards = document.querySelectorAll(
         "div[data-test-id='pinWrapper'], div[data-test-id='pin'], div[data-grid-item='true']"
       );
+      // Secret boards link their pins as /<user>/<board>/<pin-id>/ rather than
+      // /pin/<id>/, so every anchor is offered to add() and filtered there.
       if (cards.length) {
         for (const card of cards) {
           if (!allowed(card)) continue;
-          for (const link of card.querySelectorAll('a[href*="/pin/"]')) {
+          for (const link of card.querySelectorAll('a[href]')) {
             add(link.getAttribute('href'));
           }
         }
       } else {
-        for (const link of document.querySelectorAll('a[href*="/pin/"]')) {
+        for (const link of document.querySelectorAll('a[href]')) {
           if (allowed(link)) add(link.getAttribute('href'));
         }
       }
@@ -99,6 +107,7 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
       return JSON.stringify({
         path: location.pathname || '',
         ids: Object.keys(out),
+        links: out,
         atBottom: Math.ceil(window.scrollY + window.innerHeight) >=
           (document.documentElement.scrollHeight - 2)
       });
@@ -124,7 +133,7 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setUserAgent(AppConfig.userAgent)
       ..setNavigationDelegate(
-        NavigationDelegate(onPageFinished: (_) => unawaited(_maybeStart())),
+        NavigationDelegate(onPageFinished: (_) => unawaited(_onPageLoaded())),
       );
 
     final account = context.read<PinterestAccount>();
@@ -138,9 +147,8 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
   }
 
   Future<void> _load(String cookie) async {
-    final url = PinterestClient.savedUrlFor(
-      context.read<PinterestAccount>().username,
-    );
+    final account = context.read<PinterestAccount>();
+    final url = _startUrl(account);
     if (url == null) {
       if (mounted) {
         setState(() {
@@ -157,11 +165,31 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
     await _controller.loadRequest(Uri.parse(url));
   }
 
-  Future<void> _maybeStart() async {
-    if (_started || !mounted) return;
+  /// The board imported last time, when it still belongs to this username,
+  /// otherwise the saved-pins page. Reopening the board avoids Pinterest's
+  /// saved tab, which can show an ideas feed instead of the saved pins.
+  String? _startUrl(PinterestAccount account) {
+    final name = PinterestAccount.normalizeUsername(account.username);
+    final saved = PinterestClient.savedUrlFor(name);
+    if (saved == null) return null;
+    final board = account.lastBoardUrl;
+    if (board == null ||
+        !PinterestAccount.isBoardUrlFor(board, account.username)) {
+      return saved;
+    }
+    return board;
+  }
+
+  /// Called whenever the WebView finishes a page. The import does not start by
+  /// itself: Pinterest's saved tab can show an ideas feed, so the user opens
+  /// the board or pin they want first and then taps Import.
+  Future<void> _onPageLoaded() async {
+    if (!mounted || _collecting || _importing || _done) return;
+    var path = '';
+    var current = '';
     try {
-      final current = await _controller.currentUrl() ?? '';
-      final path = Uri.tryParse(current)?.path ?? '';
+      current = await _controller.currentUrl() ?? '';
+      path = Uri.tryParse(current)?.path ?? '';
       if (_isLoginPath(path)) {
         _fail(
           'Your Pinterest session expired. Reconnect your Pinterest account '
@@ -170,13 +198,109 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
         return;
       }
     } catch (_) {}
-    _started = true;
     // The WebView may have refreshed the session while the page loaded, so
     // keep the stored jar current before resolving private pins with it.
     await _refreshSession();
-    await Future<void>.delayed(const Duration(milliseconds: 1600));
     if (!mounted) return;
+    final defaultTab = path.isEmpty ||
+        path == '/' ||
+        path.endsWith('_saved') ||
+        path.endsWith('_saved/');
+    setState(() {
+      _ready = true;
+      _onSavedTab = defaultTab;
+      _done = false;
+      _status = defaultTab
+          ? 'Open a private board or pin in the page above, then tap Import.'
+          : 'Tap Import to download the pins on this page.';
+    });
+  }
+
+  /// Starts a fresh scan of whatever page the WebView is showing.
+  void _startImport() {
+    if (_collecting || _importing) return;
+    setState(() {
+      _ready = false;
+      _onSavedTab = false;
+      _done = false;
+      _fatal = null;
+      _pins.clear();
+      _pinLinks.clear();
+      _found = 0;
+      _queuedPins = 0;
+      _queuedMedia = 0;
+      _skipped = 0;
+      _failed = 0;
+      _progress = null;
+      _stopCollecting = false;
+      _stopImporting = false;
+      _status = 'Reading saved pins…';
+    });
+    unawaited(_rememberBoard());
     unawaited(_collect());
+  }
+
+  /// Stores the board that is being imported, so the next import opens it
+  /// directly instead of the saved tab with its ideas feed.
+  Future<void> _rememberBoard() async {
+    if (!mounted) return;
+    try {
+      final current = await _controller.currentUrl() ?? '';
+      if (!mounted) return;
+      final uri = Uri.tryParse(current);
+      if (uri == null || !uri.hasScheme) return;
+      final account = context.read<PinterestAccount>();
+      final clean = uri.replace(query: '', fragment: '').toString();
+      if (!PinterestAccount.isBoardUrlFor(clean, account.username)) return;
+      await account.setLastBoardUrl(clean);
+    } catch (_) {
+      // Remembering the board is a convenience; the import works without it.
+    }
+  }
+
+  /// Returns to the account's saved-pins page, for when the remembered board
+  /// was deleted or renamed.
+  Future<void> _openSavedTab() async {
+    final account = context.read<PinterestAccount>();
+    final url = PinterestClient.savedUrlFor(account.username);
+    if (url == null) return;
+    await account.clearLastBoard();
+    if (!mounted) return;
+    _resetForReload();
+    await _controller.loadRequest(Uri.parse(url));
+  }
+
+  /// Leaves the summary and returns to the WebView for another board.
+  void _importAnother() {
+    setState(() {
+      _ready = true;
+      _done = false;
+      _fatal = null;
+      _pins.clear();
+      _pinLinks.clear();
+      _found = 0;
+      _queuedPins = 0;
+      _queuedMedia = 0;
+      _skipped = 0;
+      _failed = 0;
+      _progress = null;
+      _stopCollecting = false;
+      _stopImporting = false;
+      _status = 'Open another board or pin, then tap Import.';
+    });
+  }
+
+  /// Absolute page address captured for a pin in the grid. Secret pins are
+  /// fetched from this exact address, which is the one the session can open.
+  String? _pageUrlFor(String id) {
+    final raw = _pinLinks[id];
+    if (raw == null || raw.trim().isEmpty) return null;
+    final parsed = Uri.tryParse(raw.trim());
+    if (parsed == null) return null;
+    final absolute = parsed.hasScheme
+        ? parsed
+        : Uri.parse('https://www.pinterest.com').resolveUri(parsed);
+    return absolute.toString();
   }
 
   /// Copies the live WebView cookies back to the encrypted account store, so
@@ -256,12 +380,28 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
         }
 
         var added = 0;
-        final ids = data['ids'];
-        if (ids is List) {
-          for (final raw in ids) {
-            final id = raw.toString();
-            if (!RegExp(r'^\d{5,30}$').hasMatch(id)) continue;
-            if (_pins.add(id)) added++;
+        final links = data['links'];
+        // A single pin page should import only that pin, never the
+        // recommendation cards underneath it.
+        final selfId = PinterestClient.extractPinId(path);
+        if (selfId != null) {
+          if (_pins.add(selfId)) added++;
+          _pinLinks.putIfAbsent(
+            selfId,
+            () => links is Map ? (links[selfId]?.toString() ?? path) : path,
+          );
+        } else {
+          final ids = data['ids'];
+          if (ids is List) {
+            for (final raw in ids) {
+              final id = raw.toString();
+              if (!RegExp(r'^\d{5,30}$').hasMatch(id)) continue;
+              if (_pins.add(id)) added++;
+              if (links is Map) {
+                final href = links[id]?.toString() ?? '';
+                if (href.isNotEmpty) _pinLinks.putIfAbsent(id, () => href);
+              }
+            }
           }
         }
         if (added > 0) {
@@ -278,7 +418,8 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
                 : 'Collected $_found pin${_found == 1 ? '' : 's'} · scrolling…';
           });
         }
-        if (atBottom && idle >= 6) break;
+        // One pin needs no scrolling; a grid stops after the page is exhausted.
+        if (selfId != null || (atBottom && idle >= 6)) break;
       } else {
         idle++;
       }
@@ -401,22 +542,11 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
           _skipped++;
         } else {
           try {
-            pin = await client.fetchPin(id);
-          } on PinterestException catch (e) {
+            pin = await client.fetchPin(id, pageUrl: _pageUrlFor(id));
+          } on PinterestException {
+            // Leave the pin unseen so the next import can retry it; a private
+            // pin often fails once and then works with a refreshed session.
             _failed++;
-            // A deleted, private-without-session or forbidden pin is not worth
-            // fetching again on the next import.
-            if (e.code == 403 || e.code == 404) {
-              try {
-                await serial(
-                  () => history.markSeen(
-                    id,
-                    source: 'saved',
-                    account: accountName,
-                  ),
-                );
-              } catch (_) {}
-            }
           } catch (_) {
             _failed++;
           }
@@ -533,14 +663,16 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
   void _resetForReload() {
     setState(() {
       _fatal = null;
+      _ready = false;
+      _onSavedTab = false;
       _done = false;
-      _started = false;
       _collecting = false;
       _importing = false;
       _stopCollecting = false;
       _stopImporting = false;
       _progress = null;
       _pins.clear();
+      _pinLinks.clear();
       _found = 0;
       _queuedPins = 0;
       _queuedMedia = 0;
@@ -588,6 +720,12 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
           onPressed: () => pushPage(context, const PinterestHistoryPage()),
           icon: const Icon(Icons.history_rounded),
           label: const Text('View Pinterest import history'),
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: _importAnother,
+          icon: const Icon(Icons.add_rounded),
+          label: const Text('Import another board'),
         ),
         const SizedBox(height: 8),
         OutlinedButton(
@@ -691,6 +829,21 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
                         style: const TextStyle(fontSize: 12, height: 1.4),
                       ),
                     ),
+                    if (_ready && !busy && !_onSavedTab) ...[
+                      const SizedBox(width: 4),
+                      Tooltip(
+                        message: 'Open the saved pins tab',
+                        child: IconButton(
+                          onPressed: _openSavedTab,
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.bookmarks_rounded, size: 20),
+                        ),
+                      ),
+                      FilledButton(
+                        onPressed: _startImport,
+                        child: const Text('Import'),
+                      ),
+                    ],
                   ],
                 ),
               ),

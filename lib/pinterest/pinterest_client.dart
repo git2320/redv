@@ -86,7 +86,7 @@ class PinterestClient {
   /// Loads one pin page. Tests replace this to exercise the cache and retry
   /// rules without touching the network.
   @visibleForTesting
-  final Future<String> Function(String id, String? cookie)? pageLoader;
+  final Future<String> Function(String url, String? cookie)? pageLoader;
 
   /// Pin pages already parsed in this session. The saved-pin import fetches a
   /// pin once and then queues it; the download worker resolves the same pin
@@ -240,7 +240,7 @@ class PinterestClient {
       );
     }
 
-    final pin = await fetchPin(id);
+    final pin = await fetchPin(id, pageUrl: target);
     if (pin.media.isEmpty) {
       throw PinterestException('This pin has no media redv can download.');
     }
@@ -271,10 +271,16 @@ class PinterestClient {
 
   /// Reads one pin page and returns the media attached to it.
   ///
-  /// The page is cached for the session, so the import and the download worker
-  /// share one fetch per pin. Pass [refresh] to ask Pinterest again, for
-  /// example after a link failed with a stale session cookie.
-  Future<PinterestPin> fetchPin(String id, {bool refresh = false}) async {
+  /// [pageUrl] is the link the pin was found under. Secret-board pins are
+  /// sometimes only served at that board path, so it is tried before the
+  /// canonical `/pin/<id>/` address. The page is cached for the session, so the
+  /// import and the download worker share one fetch per pin. Pass [refresh] to
+  /// ask Pinterest again, for example after a stale session cookie.
+  Future<PinterestPin> fetchPin(
+    String id, {
+    String? pageUrl,
+    bool refresh = false,
+  }) async {
     if (!RegExp(r'^\d{5,30}$').hasMatch(id)) {
       throw PinterestException('That is not a valid Pinterest pin id.');
     }
@@ -283,37 +289,48 @@ class PinterestClient {
     if (!refresh && cached != null && cached.isFresh) return cached.pin;
     if (cached != null) _cache.remove(id);
 
+    final urls = <String>[];
+    final preferred = _preferredPageUrl(id, pageUrl);
+    if (preferred != null) urls.add(preferred);
+    final canonical = pinUrl(id);
+    if (!urls.contains(canonical)) urls.add(canonical);
+
     Object? lastError;
     int? lastCode;
-    for (var attempt = 0; attempt < 3; attempt++) {
-      final jar = cookie?.call();
-      try {
-        final html = await (pageLoader ?? _loadPinPage)(id, jar);
-        final pin = parsePinPage(html, id);
-        if (pin != null && pin.media.isNotEmpty) {
-          _remember(id, pin);
-          return pin;
+    for (var index = 0; index < urls.length; index++) {
+      final target = urls[index];
+      // Status from a previous address must not stop retries on this one.
+      lastCode = null;
+      for (var retry = 0; retry < 2; retry++) {
+        final jar = cookie?.call();
+        try {
+          final html = await (pageLoader ?? _loadPinPage)(target, jar);
+          final pin = parsePinPage(html, id);
+          if (pin != null && pin.media.isNotEmpty) {
+            _remember(id, pin);
+            return pin;
+          }
+          lastError = 'no media in page';
+        } on PinterestException catch (e) {
+          lastError = e.message;
+          lastCode = e.code;
+        } on DioException catch (e) {
+          lastCode = e.response?.statusCode;
+          lastError = lastCode ?? e.type.name;
+        } catch (e) {
+          lastError = e;
         }
-        lastError = 'no media in page';
-      } on PinterestException catch (e) {
-        lastError = e.message;
-        lastCode = e.code;
-        if (e.code == 401 || e.code == 403 || e.code == 404) break;
-      } on DioException catch (e) {
-        lastCode = e.response?.statusCode;
-        lastError = lastCode ?? e.type.name;
+        // A missing or forbidden page will not improve by asking again; move
+        // to the next address (for example the canonical /pin/<id>/ page).
         if (lastCode == 401 || lastCode == 403 || lastCode == 404) break;
-      } catch (e) {
-        lastError = e;
+        if (retry == 0) {
+          await Future<void>.delayed(
+            lastCode == 429
+                ? const Duration(milliseconds: 1200)
+                : const Duration(milliseconds: 350),
+          );
+        }
       }
-      if (attempt == 2) break;
-      // A busy or rate-limited Pinterest gets a longer pause; other failures
-      // only need a short one.
-      await Future<void>.delayed(
-        lastCode == 429
-            ? Duration(milliseconds: 1200 * (attempt + 1))
-            : Duration(milliseconds: 350 * (attempt + 1)),
-      );
     }
 
     throw PinterestException(
@@ -326,10 +343,20 @@ class PinterestClient {
     );
   }
 
+  /// Returns [pageUrl] only when it is a Pinterest address for [id], so a
+  /// malformed link cannot send the session cookie to another site.
+  static String? _preferredPageUrl(String id, String? pageUrl) {
+    final value = (pageUrl ?? '').trim();
+    if (value.isEmpty) return null;
+    if (!isPinterestHost(value)) return null;
+    if (extractPinId(value) != id) return null;
+    return value;
+  }
+
   /// Fetches one pin page with the saved session attached.
-  Future<String> _loadPinPage(String id, String? jar) async {
+  Future<String> _loadPinPage(String url, String? jar) async {
     final response = await _dio.get<String>(
-      pinUrl(id),
+      url,
       options: Options(
         responseType: ResponseType.plain,
         headers: {
@@ -502,6 +529,23 @@ class PinterestClient {
     final match = pattern.firstMatch(html);
     if (match == null) return '';
     return _unescape((match.group(1) ?? match.group(2) ?? '').trim());
+  }
+
+  /// Alternative CDN sizes for pins whose `originals` file is missing, which
+  /// happens on some private and older pins.
+  static List<String> sizedFallbacks(String url) {
+    if (!isPinimgHost(url)) return const [];
+    final uri = Uri.tryParse(url);
+    if (uri == null || !uri.path.startsWith('/originals/')) return const [];
+    return ['736x', '474x', '236x']
+        .map(
+          (size) => uri
+              .replace(
+                path: uri.path.replaceFirst('/originals/', '/$size/'),
+              )
+              .toString(),
+        )
+        .toList(growable: false);
   }
 
   /// Pinterest size folders all point at the same original file.

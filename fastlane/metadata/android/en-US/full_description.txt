@@ -27,12 +27,14 @@ running an import again only adds media you do not already have.
 PINTEREST IMPORT
 
 Connect a Pinterest account and import every image and video from your saved-pins
-page, including pins on private and secret boards. Images are saved at original
-size and video pins as the highest-resolution MP4. Pins are resolved several at a
-time and cached, so a long board imports quickly. An import history shows each
-file with its pin, author and live download status. Pins are matched by pin id and
-direct media URL, so pins saved to several boards are only downloaded once, and a
-second import only adds new saves.
+boards, including pins on private and secret boards. redv reopens the board you
+used last. Open a board or pin in the page and tap Import, so Pinterest's ideas
+feed is never picked up.
+Images are saved at original size and video pins as the highest-resolution MP4.
+Pins are resolved several at a time and cached, so a long board imports quickly.
+An import history shows each file with its pin, author and live download status.
+Pins are matched by pin id and direct media URL, so pins saved to several boards
+are only downloaded once, and a second import only adds new saves.
 
 REDDIT ACCOUNT
 
