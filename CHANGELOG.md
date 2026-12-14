@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.9.0
+
+### Pinterest
+
+- Connect a Pinterest account through Pinterest's own login page; the session
+  cookie is stored with Keystore-backed secure storage.
+- Import every image and video from your saved-pins page. The import scrolls the
+  page in a private WebView and stops before the recommendation feed.
+- Save images at original size and video pins as the highest-resolution MP4.
+- Keep a Pinterest import history with live queue status, retry, open and clear.
+- Deduplicate by pin id and direct media URL. Pins saved to several boards, and
+  pins that reuse the same image, are only downloaded once.
+- Accept Pinterest pin links and pinimg files in the add-link sheet and share
+  intents, alongside Reddit and X links.
+
 ## 1.8.1
 
 - Release builds are now signed with a private key stored in GitHub Secrets. The
