@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
+import '../core/app_logger.dart';
 import '../core/config.dart';
 import '../data/models.dart';
 import '../reddit/link_parser.dart';
@@ -182,6 +183,17 @@ class PinterestClient {
     return 'https://www.pinterest.com/$name/_saved/';
   }
 
+  /// Profile board tab, used by the import to find every saved board when the
+  /// saved tab does not render its board grid.
+  static String? boardsUrlFor(String? username) {
+    var name = (username ?? '').trim();
+    while (name.startsWith('@')) {
+      name = name.substring(1);
+    }
+    if (name.isEmpty) return null;
+    return 'https://www.pinterest.com/$name/boards/';
+  }
+
   /// Stable key for a direct media file.
   ///
   /// Pinterest mirrors every image under several size folders (`236x`, `474x`,
@@ -313,15 +325,28 @@ class PinterestClient {
             _remember(id, pin);
             return pin;
           }
+          AppLogger.log(
+            'pinterest',
+            'pin $id page failed: ${describePage(html)} ($target)',
+          );
           lastError = 'no media in page';
         } on PinterestException catch (e) {
           lastError = e.message;
           lastCode = e.code;
+          AppLogger.log(
+            'pinterest',
+            'pin $id fetch failed (${e.code ?? '-'}): ${e.message}',
+          );
         } on DioException catch (e) {
           lastCode = e.response?.statusCode;
           lastError = lastCode ?? e.type.name;
+          AppLogger.log(
+            'pinterest',
+            'pin $id network failed: $lastError ($target)',
+          );
         } catch (e) {
           lastError = e;
+          AppLogger.log('pinterest', 'pin $id unexpected error: $e');
         }
         // A missing or forbidden page will not improve by asking again; move
         // to the next address (for example the canonical /pin/<id>/ page).
@@ -398,6 +423,11 @@ class PinterestClient {
   /// Drops one cached pin, so the next retry asks Pinterest again.
   void forget(String id) => _cache.remove(id);
 
+  /// Stores a pin resolved outside the page fetch (by the import WebView, with
+  /// the live session), so the download worker reuses it instead of asking
+  /// Pinterest again.
+  void rememberPin(PinterestPin pin) => _remember(pin.id, pin);
+
   /// Parses the JSON-LD block, the visible metadata and the server-rendered
   /// pin state embedded in a pin page.
   static PinterestPin? parsePinPage(String html, String fallbackId) {
@@ -405,7 +435,43 @@ class PinterestClient {
 
     final data = _leafSnippet(html);
     final pins = _embeddedPins(html, fallbackId);
+    return _buildPin(fallbackId, data: data, pins: pins, html: html);
+  }
 
+  /// Parses a pin returned by Pinterest's own `PinResource` or `/_/graphql/`
+  /// endpoints, which the import WebView requests with the live session. These
+  /// answers stay reachable for secret pins whose HTML page renders no data.
+  static PinterestPin? parsePinJson(String body, String id) {
+    if (body.trim().isEmpty) return null;
+    final decoded = _jsonDecode(body);
+    if (decoded == null) return null;
+    final found = <Map<String, dynamic>>[];
+    _collectPins(decoded, found);
+    if (found.isEmpty) return null;
+    final matching = found.where((pin) => _pinId(pin) == id).toList();
+    final pins = matching.isNotEmpty ? matching : found;
+    return _buildPin(id, data: null, pins: pins);
+  }
+
+  /// Short description of a fetched pin page for the debug log.
+  static String describePage(String html) {
+    if (html.trim().isEmpty) return 'empty page';
+    return [
+      '${html.length} bytes',
+      if (html.contains('__PWS_INITIAL_PROPS__')) 'props',
+      if (html.contains('v3GetPinQuery')) 'v3',
+      if (html.contains('leaf-snippet')) 'leaf',
+      if (RegExp(r'"isAppShell"\s*:\s*true').hasMatch(html)) 'app-shell',
+      if (!html.contains('og:image')) 'no-og',
+    ].join(', ');
+  }
+
+  static PinterestPin? _buildPin(
+    String fallbackId, {
+    required Map<String, dynamic>? data,
+    required List<Map<String, dynamic>> pins,
+    String html = '',
+  }) {
     var title = _text(data?['headline']);
     if (title.isEmpty) title = _firstText(pins.map(_pinTitle));
     if (title.isEmpty) title = _meta(_ogTitle, html);
@@ -713,7 +779,24 @@ class PinterestClient {
     return -1;
   }
 
+  /// Collects every pin-shaped map in a decoded Pinterest JSON response.
+  static void _collectPins(Object? node, List<Map<String, dynamic>> out) {
+    if (node is Map) {
+      final pin = Map<String, dynamic>.from(node);
+      if (_looksLikePin(pin)) out.add(pin);
+      for (final value in node.values) {
+        _collectPins(value, out);
+      }
+    } else if (node is List) {
+      for (final value in node) {
+        _collectPins(value, out);
+      }
+    }
+  }
+
   static bool _looksLikePin(Map<String, dynamic> pin) {
+    final type = _text(pin['type']);
+    if (type == 'board' || type == 'user') return false;
     for (final key in const [
       'images',
       'videos',

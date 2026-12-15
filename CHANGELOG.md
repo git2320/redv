@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.10.3
+
+### Pinterest
+
+- Added **Download all saved pins**: redv walks every board in your saved tab,
+  collects all of its pins and queues them in one go, so you no longer have to
+  open and import boards one by one.
+- Pins whose HTML page carries no pin data are now resolved through the logged-in
+  import WebView itself, using Pinterest's own pin endpoints. This covers the
+  secret and private pins that still failed to resolve.
+- Resolved media files are queued directly, so the download worker no longer
+  needs a second Pinterest request that could fail later for a private pin.
+- Pinterest failures now write the status and page details to the debug log
+  (Settings → Share debug log) so any remaining failing pin can be traced.
+
 ## 1.10.2
 
 ### Pinterest
