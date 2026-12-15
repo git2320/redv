@@ -316,6 +316,7 @@ class PinterestClient {
       final target = urls[index];
       // Status from a previous address must not stop retries on this one.
       lastCode = null;
+      var sessionExpired = false;
       for (var retry = 0; retry < 2; retry++) {
         final jar = cookie?.call();
         try {
@@ -333,6 +334,7 @@ class PinterestClient {
         } on PinterestException catch (e) {
           lastError = e.message;
           lastCode = e.code;
+          if (lastCode == 401) sessionExpired = true;
           AppLogger.log(
             'pinterest',
             'pin $id fetch failed (${e.code ?? '-'}): ${e.message}',
@@ -355,10 +357,12 @@ class PinterestClient {
           await Future<void>.delayed(
             lastCode == 429
                 ? const Duration(milliseconds: 1200)
-                : const Duration(milliseconds: 350),
+                : const Duration(milliseconds: 200),
           );
         }
       }
+      // An expired login will not answer differently at another address.
+      if (sessionExpired) break;
     }
 
     throw PinterestException(

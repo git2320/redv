@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.10.5
+
+### Pinterest
+
+- Added a one-tap **Download all saved pins** button on the Pinterest account
+  screen. It opens the import page, starts walking every saved board by itself
+  and downloads all pins, including private and secret boards, with the same
+  deduplication as before.
+- Pin resolution is much faster on large and older boards: six pins resolve
+  in parallel over HTTP and three private pins can resolve through the import
+  WebView at once, with a single combined probe every 120 ms instead of
+  serialised per-pin polling. An expired session now stops after the first
+  login redirect instead of retrying other pin addresses.
+- The import debug log now records how many saved boards were found, how many
+  pins each board contributed and how long each pin took to resolve.
+
 ## 1.10.4
 
 ### Pinterest

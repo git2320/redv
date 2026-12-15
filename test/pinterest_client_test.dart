@@ -299,19 +299,28 @@ void main() {
     });
 
     test('asks the user to reconnect when Pinterest requires a login', () async {
+      var calls = 0;
       final client = PinterestClient(
         pageLoader: (id, cookie) async {
+          calls++;
           throw PinterestException('login required', code: 401);
         },
       );
       await expectLater(
-        client.fetchPin('1234567890'),
+        client.fetchPin(
+          '123456789012345678',
+          pageUrl:
+              'https://www.pinterest.com/someone/private-board/123456789012345678/',
+        ),
         throwsA(
           isA<PinterestException>()
               .having((e) => e.code, 'code', 401)
               .having((e) => e.message, 'message', contains('Reconnect')),
         ),
       );
+      // An expired session applies everywhere, so the canonical address is
+      // not fetched after the first login redirect.
+      expect(calls, 1);
     });
   });
 
