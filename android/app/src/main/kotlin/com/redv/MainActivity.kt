@@ -40,6 +40,10 @@ class MainActivity : FlutterActivity() {
                 }
             }
 
+        // yt-dlp probe bridge (bundled Python + yt-dlp, see YtdlpBridge).
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.redv/ytdlp")
+            .setMethodCallHandler(YtdlpBridge(this)::handle)
+
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.redv/pip")
             .setMethodCallHandler { call, result ->
                 when (call.method) {

@@ -37,6 +37,7 @@ class L10n {
 
   static const _en = <String, String>{
     'library': 'Library',
+    'browser': 'Browser',
     'queue': 'Queue',
     'tools': 'Tools',
     'vault': 'Vault',

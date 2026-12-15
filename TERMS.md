@@ -46,6 +46,7 @@ arising from use of the app.
 
 - Flutter and Dart (BSD 3-Clause)
 - FFmpeg Kit converter-gpl / FFmpeg (GPL-3.0 for the bundled codecs)
+- youtubedl-android / yt-dlp bundled Python runtime (GPL-3.0)
 - webview_flutter (BSD 3-Clause)
 - Inter font (SIL Open Font License 1.1)
 - Other Dart packages under their respective licences

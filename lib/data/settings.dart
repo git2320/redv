@@ -26,6 +26,7 @@ class Settings extends ChangeNotifier {
   bool _onboarded = false;
   String _sort = 'newest';
   bool _breakInCapture = false;
+  bool _autoDetectVideos = true;
 
   ThemeMode get themeMode => _themeMode;
   String get locale => _locale;
@@ -41,6 +42,10 @@ class Settings extends ChangeNotifier {
   bool get onboarded => _onboarded;
   String get sort => _sort;
   bool get breakInCapture => _breakInCapture;
+
+  /// The in-app browser asks yt-dlp about a page as soon as it loads when the
+  /// page usually carries one video (YouTube, X, Reddit, Pinterest, TikTok…).
+  bool get autoDetectVideos => _autoDetectVideos;
 
   Future<void> load() async {
     _prefs = await SharedPreferences.getInstance();
@@ -63,6 +68,7 @@ class Settings extends ChangeNotifier {
     _onboarded = p.getBool('onboarded') ?? false;
     _sort = p.getString('sort') ?? 'newest';
     _breakInCapture = p.getBool('breakInCapture') ?? false;
+    _autoDetectVideos = p.getBool('autoDetectVideos') ?? true;
 
     if (_downloadDir.isEmpty) {
       _downloadDir = await _defaultDir();
@@ -170,6 +176,12 @@ class Settings extends ChangeNotifier {
     await _prefs?.setBool('breakInCapture', value);
   }
 
+  Future<void> setAutoDetectVideos(bool value) async {
+    _autoDetectVideos = value;
+    notifyListeners();
+    await _prefs?.setBool('autoDetectVideos', value);
+  }
+
   Map<String, Object?> toJson() => {
         'theme': _themeMode.name,
         'locale': _locale,
@@ -184,6 +196,7 @@ class Settings extends ChangeNotifier {
         'backgroundSavedSync': _backgroundSavedSync,
         'sort': _sort,
         'breakInCapture': _breakInCapture,
+        'autoDetectVideos': _autoDetectVideos,
         'exportedAt': DateTime.now().toIso8601String(),
       };
 

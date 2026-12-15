@@ -20,6 +20,10 @@ subscriptions or locked features.
 
 - **Download** — paste links, share from any app, or import from Reddit, X and Pinterest.
   Galleries, DASH video+audio muxing, per-ABI builds, three parallel downloads.
+- **Browser** — a built-in browser that keeps your Reddit, X and Pinterest
+  logins, opens any website, and finds the videos on the page with bundled
+  yt-dlp. Pick a quality, and redv downloads it (merging separate audio and
+  video, remuxing HLS) into the same library and queue.
 - **X (Twitter)** — import your media page, likes or bookmarks. Original-size
   photos, highest-bitrate MP4s, GIFs kept as GIF. Posts are matched by tweet id
   and media URL, so re-imports never save the same file twice.
@@ -85,6 +89,7 @@ lib/
   x/           link parsing, X login, media import and history
   pinterest/   pin parsing, Pinterest login, saved-pin import and history
   services/    downloads, tools, vault, backup
+  browser/     in-app browser, page media scanner, yt-dlp formats
   features/    library, details, queue, tools, vault, settings
   ui/          shell, shared widgets, add-link sheet, onboarding
 ```
@@ -94,5 +99,6 @@ Maintained by [Git2320](https://github.com/git2320) · Surat, Gujarat, India.
 ## Legal
 
 redv is not affiliated with Reddit or X. Download only media you have the right
-to save. Code is MIT; the APK bundles FFmpeg Kit converter-gpl, so the published
-binary is distributed under GPL-3.0. See [TERMS.md](TERMS.md) and [LICENSE](LICENSE).
+to save. Code is MIT; the APK bundles FFmpeg Kit converter-gpl and the
+youtubedl-android/yt-dlp runtime, so the published binary is distributed under
+GPL-3.0. See [TERMS.md](TERMS.md) and [LICENSE](LICENSE).
