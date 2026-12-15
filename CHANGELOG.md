@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.10.5
+
+### Pinterest
+
+- Added a one-tap **Download all saved pins** button on the Pinterest account
+  screen. It opens the import page, starts walking every saved board by itself
+  and downloads all pins, including private and secret boards, with the same
+  deduplication as before.
+- The import debug log now records how many saved boards were found and how
+  many pins each board contributed.
+
 ## 1.10.4
 
 ### Pinterest

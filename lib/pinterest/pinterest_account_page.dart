@@ -74,6 +74,22 @@ class PinterestAccountPage extends StatelessWidget {
     await pushPage(context, const PinterestSyncPage());
   }
 
+  /// Opens the import page and immediately walks every saved board, so a
+  /// single tap downloads all saved pins, including private and secret ones.
+  Future<void> _downloadAllSaved(BuildContext context) async {
+    final account = context.read<PinterestAccount>();
+    if (!account.connected) {
+      await _connect(context);
+      return;
+    }
+    if (PinterestClient.savedUrlFor(account.username) == null) {
+      await _editUsername(context);
+      return;
+    }
+    if (!context.mounted) return;
+    await pushPage(context, const PinterestSyncPage(autoStartAll: true));
+  }
+
   Future<void> _disconnect(BuildContext context) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -245,6 +261,29 @@ class PinterestAccountPage extends StatelessWidget {
                 ),
               ),
             ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
+              child: FilledButton.icon(
+                onPressed: () => _downloadAllSaved(context),
+                icon: const Icon(Icons.download_for_offline_rounded),
+                label: const Text('Download all saved pins'),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(48),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+              child: Text(
+                'One tap: imports every pin on all of your saved boards, '
+                'including private and secret boards.',
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1.4,
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.65),
+                ),
+              ),
+            ),
             ListTile(
               enabled: name.isNotEmpty,
               leading: Icon(
@@ -257,7 +296,7 @@ class PinterestAccountPage extends StatelessWidget {
               subtitle: Text(
                 name.isEmpty
                     ? 'Add your Pinterest username first'
-                    : 'Every image and video on your saved-pins page.',
+                    : 'Open the saved-pins page and pick one board.',
                 style: const TextStyle(fontSize: 12),
               ),
               trailing: const Icon(Icons.chevron_right_rounded),

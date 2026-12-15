@@ -26,7 +26,11 @@ import 'pinterest_login_page.dart';
 /// Import. Pins are resolved with the saved session attached, several at a
 /// time, so private and secret board pins download as well as public ones.
 class PinterestSyncPage extends StatefulWidget {
-  const PinterestSyncPage({super.key});
+  const PinterestSyncPage({super.key, this.autoStartAll = false});
+
+  /// Starts the all-saved-boards walk as soon as the Pinterest page is ready,
+  /// so the import needs no extra tap after opening this page.
+  final bool autoStartAll;
 
   @override
   State<PinterestSyncPage> createState() => _PinterestSyncPageState();
@@ -39,6 +43,7 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
   final Map<String, String> _pinLinks = {};
   bool _ready = false;
   bool _onSavedTab = false;
+  bool _autoStarted = false;
   bool _collecting = false;
   bool _importing = false;
   bool _done = false;
@@ -261,6 +266,7 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
     final name = PinterestAccount.normalizeUsername(account.username);
     final saved = PinterestClient.savedUrlFor(name);
     if (saved == null) return null;
+    if (widget.autoStartAll) return saved;
     final board = account.lastBoardUrl;
     if (board == null ||
         !PinterestAccount.isBoardUrlFor(board, account.username)) {
@@ -321,6 +327,10 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
           ? 'Open a private board or pin in the page above, then tap Import.'
           : 'Tap Import to download the pins on this page.';
     });
+    if (widget.autoStartAll && !_autoStarted) {
+      _autoStarted = true;
+      _startAllSaved();
+    }
   }
 
   /// Clears the counters before a new scan or walk.
@@ -408,6 +418,7 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
       if (_boards.isNotEmpty) break;
     }
     if (!mounted) return;
+    AppLogger.log('pinterest', 'saved boards found: ${_boards.length}');
     if (_boards.isEmpty) {
       setState(() {
         _collecting = false;
@@ -427,7 +438,13 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
       });
       await _openAndWait(_boards[i]);
       if (!mounted || _fatal != null || _stopCollecting) break;
+      final before = _pins.length;
       await _collectPinIds(prefix: 'Board ${i + 1}/${_boards.length}');
+      AppLogger.log(
+        'pinterest',
+        'board ${i + 1}/${_boards.length} ${_boards[i]} added '
+        '${_pins.length - before} pins (${_pins.length} total)',
+      );
     }
     if (!mounted) return;
     setState(() => _collecting = false);
@@ -1067,6 +1084,7 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
       _fatal = null;
       _ready = false;
       _onSavedTab = false;
+      _autoStarted = false;
       _done = false;
       _collecting = false;
       _importing = false;
