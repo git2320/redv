@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.10.4
+
+### Pinterest
+
+- The WebView fallback now also reloads the pin page itself with the live
+  session when Pinterest's page and JSON endpoints disagree, and stops waiting
+  as soon as all three answers arrive.
+
 ## 1.10.3
 
 ### Pinterest

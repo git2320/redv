@@ -206,6 +206,12 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
         })
       }).then((r) => r.text().then((t) => store('g', 'graphql', r.status, t)))
         .catch((e) => store('g', 'graphql', 0, String(e)));
+
+      fetch('/pin/' + id + '/', {
+        credentials: 'include',
+        headers: {'accept': 'text/html,application/xhtml+xml'}
+      }).then((r) => r.text().then((t) => store('h', 'page', r.status, t)))
+        .catch((e) => store('h', 'page', 0, String(e)));
     })()
   """;
 
@@ -861,35 +867,31 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
         AppLogger.log('pinterest', 'pin $id webview script failed: $e');
         return null;
       }
-      String? seenResource;
-      String? seenGraphql;
-      var resourceDone = false;
-      var graphqlDone = false;
-      for (var attempt = 0; attempt < 44; attempt++) {
+      final seen = <String, String>{};
+      final done = <String>{};
+      for (var attempt = 0; attempt < 48; attempt++) {
         await Future<void>.delayed(const Duration(milliseconds: 250));
         if (!mounted) return null;
-        for (final suffix in const ['r', 'g']) {
+        for (final entry in const [('r', 'resource'), ('g', 'graphql'), ('h', 'page')]) {
+          final suffix = entry.$1;
+          final kind = entry.$2;
           final probe = await _readPinProbe(key + suffix);
           if (probe == null) continue;
           final body = probe['body']?.toString() ?? '';
-          final source = probe['source']?.toString() ?? suffix;
+          final source = probe['source']?.toString() ?? kind;
           final status = probe['status'];
           final stamp = '$status:${body.length}:${body.hashCode}';
-          if (suffix == 'r') {
-            if (seenResource == stamp) continue;
-            seenResource = stamp;
-            resourceDone = true;
-          } else {
-            if (seenGraphql == stamp) continue;
-            seenGraphql = stamp;
-            graphqlDone = true;
-          }
+          if (seen[suffix] == stamp) continue;
+          seen[suffix] = stamp;
+          done.add(suffix);
           AppLogger.log(
             'pinterest',
             'pin $id $source answered $status (${body.length} bytes)',
           );
           if (status != 200) continue;
-          final pin = PinterestClient.parsePinJson(body, id);
+          final pin = suffix == 'h'
+              ? PinterestClient.parsePinPage(body, id)
+              : PinterestClient.parsePinJson(body, id);
           if (pin != null && pin.media.isNotEmpty) {
             client.rememberPin(pin);
             AppLogger.log(
@@ -904,7 +906,7 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
             'pin $id $source response had no media',
           );
         }
-        if (resourceDone && graphqlDone) return null;
+        if (done.length >= 3) return null;
       }
       return null;
     }

@@ -1,0 +1,1 @@
+Pinterest pins that still failed to resolve now retry through the logged-in import page with three fallbacks, including the page itself. Download all saved pins is in this build.
