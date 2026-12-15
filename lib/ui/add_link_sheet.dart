@@ -51,7 +51,8 @@ class _AddLinkFormState extends State<_AddLinkForm> {
     final text = _controller.text.trim();
     final l = L10n.of(context);
     if (text.isEmpty) return;
-    if (!text.startsWith('http') &&
+    if (!RegExp(r'^\d{15,30}$').hasMatch(text) &&
+        !text.startsWith('http') &&
         !text.contains('reddit.') &&
         !text.contains('redd.it') &&
         !text.contains('x.com') &&

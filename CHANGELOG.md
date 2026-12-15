@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.10.6
+
+### Pinterest
+
+- Video pins that Pinterest only serves as HLS playlists (`.m3u8`) now
+  download properly. redv reads the playlist, picks the highest-resolution
+  rendition plus its audio track and remuxes both into a plain MP4 with FFmpeg,
+  so the result plays in every gallery app.
+- More pin layouts are understood: videos grouped under `videoDataV2` and
+  videos inside story pins are now found, and pins with several renditions
+  keep preferring a direct MP4 over an HLS stream before falling back to the
+  largest file.
+- The finished MP4 is validated (ISO-BMFF header and size) before it reaches
+  the library, so a truncated conversion is reported as a failure instead of
+  being saved as a broken video.
+- Cancelling a queued HLS video now stops the running FFmpeg conversion
+  immediately.
+- Pasting a bare Pinterest pin id (for example `123456789012345678`) into
+  **Add link** now works like pasting the pin URL.
+
 ## 1.10.5
 
 ### Pinterest

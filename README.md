@@ -26,8 +26,8 @@ subscriptions or locked features.
 - **Pinterest** — connect your account and import every image and video from
   your saved pins, including private and secret boards. Open the board or pin in
   the import page, then tap Import, so Pinterest's ideas feed is never picked up.
-  Original-size images, MP4 videos, parallel resolution, pin and media-URL
-  dedupe.
+  Original-size images, MP4 videos, HLS-only videos remuxed to MP4, parallel
+  resolution, pin and media-URL dedupe.
 - **Reddit** — in-app login, saved-post sync and optional auto-download.
 - **Library** — search, sort, type filters, collections, tags, multi-select,
   full-screen viewer with scrub, 10-second skip and 0.5×–2× speed.

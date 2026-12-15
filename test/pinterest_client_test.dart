@@ -129,6 +129,16 @@ void main() {
       );
     });
 
+    test('turns a bare pin id into a canonical pin URL', () {
+      expect(
+        PinterestClient.pinUrlFromId('123456789012345678'),
+        'https://www.pinterest.com/pin/123456789012345678/',
+      );
+      expect(PinterestClient.pinUrlFromId('12345'), isNull);
+      expect(PinterestClient.pinUrlFromId('https://www.pinterest.com/pin/1/'),
+          isNull);
+    });
+
     test('recognises Pinterest and pinimg hosts', () {
       expect(
         PinterestClient.isPinterestHost('https://www.pinterest.com/pin/1/'),
@@ -406,6 +416,98 @@ void main() {
       expect(
         result.media.single.thumbUrl,
         'https://i.pinimg.com/originals/79/a1/59/79a159.jpg',
+      );
+    });
+
+    test('keeps an HLS playlist when the pin has no MP4', () {
+      final pin = PinterestClient.parsePinPage(
+        _page(
+          {
+            'headline': 'HLS only video',
+            'image': 'https://i.pinimg.com/originals/11/22/33/poster.jpg',
+          },
+          extra: '"video_list":{}'
+              'https://v1.pinimg.com/videos/iht/hls/54/3a/2d/abc.m3u8',
+        ),
+        '255016397643256616',
+      );
+
+      expect(pin, isNotNull);
+      final media = pin!.media.single;
+      expect(media.kind, MediaKind.video);
+      expect(media.url, endsWith('.m3u8'));
+      expect(media.needsConversion, isTrue);
+    });
+
+    test('reads videoDataV2 renditions from an older pin record', () {
+      final body = jsonEncode({
+        'data': {
+          'id': '123456789012345678',
+          'videos': {
+            'videoDataV2': {
+              'videoList720P': {
+                'v720P': {
+                  'url':
+                      'https://v1.pinimg.com/videos/mc/720p/aa/bb/old.mp4',
+                  'width': 720,
+                  'height': 1280,
+                },
+              },
+            },
+          },
+        },
+      });
+      final pin = PinterestClient.parsePinJson(
+        body,
+        '123456789012345678',
+      );
+
+      expect(pin, isNotNull);
+      expect(pin!.media.single.kind, MediaKind.video);
+      expect(
+        pin.media.single.url,
+        'https://v1.pinimg.com/videos/mc/720p/aa/bb/old.mp4',
+      );
+      expect(pin.media.single.needsConversion, isFalse);
+    });
+
+    test('reads a story pin video when the videos field is null', () {
+      final body = jsonEncode({
+        'data': {
+          'id': '123456789012345678',
+          'videos': null,
+          'story_pin_data': {
+            'pages': [
+              {
+                'blocks': [
+                  {
+                    'video': {
+                      'video_list': {
+                        'V_720P': {
+                          'url':
+                              'https://v1.pinimg.com/videos/mc/720p/aa/bb/story.mp4',
+                          'width': 720,
+                          'height': 1280,
+                        },
+                      },
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      });
+      final pin = PinterestClient.parsePinJson(
+        body,
+        '123456789012345678',
+      );
+
+      expect(pin, isNotNull);
+      expect(pin!.media.single.kind, MediaKind.video);
+      expect(
+        pin.media.single.url,
+        'https://v1.pinimg.com/videos/mc/720p/aa/bb/story.mp4',
       );
     });
 

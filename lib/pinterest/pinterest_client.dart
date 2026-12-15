@@ -27,6 +27,7 @@ class PinterestMedia {
     this.width = 0,
     this.height = 0,
     this.durationMs = 0,
+    this.needsConversion = false,
   });
 
   final String url;
@@ -35,6 +36,9 @@ class PinterestMedia {
   final int width;
   final int height;
   final int durationMs;
+
+  /// True when [url] is an HLS playlist that must be remuxed to MP4.
+  final bool needsConversion;
 }
 
 class PinterestPin {
@@ -162,6 +166,14 @@ class PinterestClient {
 
   static String pinUrl(String id) => 'https://www.pinterest.com/pin/$id/';
 
+  /// Turns a bare numeric pin id into its canonical page URL. Returns null for
+  /// anything that is not a pin id, so callers can keep their original input.
+  static String? pinUrlFromId(String value) {
+    final id = value.trim();
+    if (!RegExp(r'^\d{15,30}$').hasMatch(id)) return null;
+    return pinUrl(id);
+  }
+
   /// Stable key for a pin, so the many link forms of one pin compare as equal.
   static String pinKey(String url) {
     final id = extractPinId(url.trim());
@@ -246,7 +258,8 @@ class PinterestClient {
 
     final id = extractPinId(target);
     if (id == null) {
-      if (isPinimgHost(target) && LinkParser.isMediaFile(target)) {
+      if (isPinimgHost(target) &&
+          (LinkParser.isMediaFile(target) || _isHls(target))) {
         return _direct(target);
       }
       throw PinterestException(
@@ -272,6 +285,7 @@ class PinterestClient {
         durationMs: video.durationMs,
         width: video.width,
         height: video.height,
+        needsConversion: video.needsConversion,
       );
     }
 
@@ -529,7 +543,7 @@ class PinterestClient {
         html.contains('"video_list"') ||
         html.contains('VideoObject');
     if (hasVideoHint) {
-      videos.sort((a, b) => b.score.compareTo(a.score));
+      videos.sort(_compareVideos);
       final thumb = images.isEmpty ? null : images.first;
       if (videos.isNotEmpty) {
         final best = videos.first;
@@ -541,6 +555,7 @@ class PinterestClient {
             width: best.width,
             height: best.height,
             durationMs: best.durationMs,
+            needsConversion: best.needsConversion,
           ),
         );
       } else {
@@ -553,20 +568,28 @@ class PinterestClient {
           final signature = _text(container['signature']);
           if (signature.isNotEmpty) signatures.add(signature);
         }
-        final inline = <String>[];
+        final inline = <_PinVideo>[];
         for (final match in _videoFile.allMatches(html)) {
           final url = _unescape(match.group(0)!);
-          if (url.endsWith('.m3u8')) continue;
           if (signatures.isNotEmpty && !signatures.any(url.contains)) continue;
-          if (!inline.contains(url)) inline.add(url);
+          if (inline.any((video) => video.url == url)) continue;
+          inline.add(
+            _PinVideo(
+              url,
+              width: _quality(url),
+              needsConversion: _isHls(url),
+            ),
+          );
         }
-        inline.sort((a, b) => _quality(b).compareTo(_quality(a)));
+        inline.sort(_compareVideos);
         if (inline.isNotEmpty) {
+          final best = inline.first;
           media.add(
             PinterestMedia(
-              url: inline.first,
+              url: best.url,
               kind: MediaKind.video,
               thumbUrl: thumb,
+              needsConversion: best.needsConversion,
             ),
           );
         }
@@ -872,32 +895,49 @@ class PinterestClient {
 
   static void _addPinVideos(Map<String, dynamic> pin, List<_PinVideo> videos) {
     final container = pin['videos'];
+    Map<String, dynamic>? list;
     if (container is Map) {
-      final list = container['videoList'] ?? container['video_list'];
-      if (list is Map) {
-        for (final entry in list.entries) {
-          final value = entry.value;
-          if (value is! Map) continue;
-          final url = _text(value['url']);
-          if (!_isPlayableVideo(url)) continue;
+      final raw = container['videoList'] ?? container['video_list'];
+      if (raw is Map) list = Map<String, dynamic>.from(raw);
+      final urls = container['videoUrls'] ?? container['video_urls'];
+      if (urls is List) {
+        for (final rawUrl in urls) {
+          final url = _text(rawUrl);
+          // HEVC files do not play on every Android device.
+          if (!_isPlayableVideo(url) || url.contains('hevcMp4')) continue;
           videos.add(
             _PinVideo(
               url,
-              width: _int(value['width']),
-              height: _int(value['height']),
-              durationMs: _int(value['duration']),
+              width: _quality(url),
+              needsConversion: _isHls(url),
             ),
           );
         }
       }
-      final urls = container['videoUrls'] ?? container['video_urls'];
-      if (urls is List) {
-        for (final raw in urls) {
-          final url = _text(raw);
-          // HEVC files do not play on every Android device.
-          if (!_isPlayableVideo(url) || url.contains('hevcMp4')) continue;
-          videos.add(_PinVideo(url, width: _quality(url)));
-        }
+      // Older single-pin records group renditions under videoDataV2 instead
+      // of a flat video_list.
+      final v2 = container['videoDataV2'] ?? container['video_data_v2'];
+      if (v2 is Map) _addVideoDataV2(v2, videos);
+    }
+
+    // Story pins keep their video under pages[0].blocks[0].video.
+    list ??= _storyVideoList(pin);
+
+    if (list != null) {
+      for (final entry in list.entries) {
+        final value = entry.value;
+        if (value is! Map) continue;
+        final url = _text(value['url']);
+        if (!_isPlayableVideo(url) || url.contains('hevcMp4')) continue;
+        videos.add(
+          _PinVideo(
+            url,
+            width: _int(value['width']),
+            height: _int(value['height']),
+            durationMs: _int(value['duration']),
+            needsConversion: _isHls(url),
+          ),
+        );
       }
     }
 
@@ -914,8 +954,63 @@ class PinterestClient {
     }
   }
 
-  static bool _isPlayableVideo(String url) =>
-      url.contains('.mp4') && !url.endsWith('.m3u8') && !url.endsWith('.mpd');
+  /// Collects rendition maps nested under Pinterest's `videoDataV2` groups
+  /// (`videoList720P.v720P`, `videoListMobile.vMobile`, …).
+  static void _addVideoDataV2(Object? node, List<_PinVideo> videos) {
+    if (node is! Map) return;
+    final url = _text(node['url']);
+    if (_isPlayableVideo(url)) {
+      if (!videos.any((video) => video.url == url)) {
+        videos.add(
+          _PinVideo(
+            url,
+            width: _int(node['width']),
+            height: _int(node['height']),
+            durationMs: _int(node['duration']),
+            needsConversion: _isHls(url),
+          ),
+        );
+      }
+      return;
+    }
+    for (final value in node.values) {
+      _addVideoDataV2(value, videos);
+    }
+  }
+
+  static Map<String, dynamic>? _storyVideoList(Map<String, dynamic> pin) {
+    final story = pin['storyPinData'] ?? pin['story_pin_data'];
+    if (story is! Map) return null;
+    final pages = story['pages'];
+    if (pages is! List || pages.isEmpty) return null;
+    final page = pages.first;
+    if (page is! Map) return null;
+    final blocks = page['blocks'];
+    if (blocks is! List || blocks.isEmpty) return null;
+    final block = blocks.first;
+    if (block is! Map) return null;
+    final video = block['video'];
+    if (video is! Map) return null;
+    final list = video['videoList'] ?? video['video_list'];
+    return list is Map ? Map<String, dynamic>.from(list) : null;
+  }
+
+  static bool _isHls(String url) =>
+      (Uri.tryParse(url)?.path ?? url).endsWith('.m3u8');
+
+  static bool _isPlayableVideo(String url) {
+    final path = Uri.tryParse(url)?.path ?? url;
+    return path.endsWith('.mp4') || path.endsWith('.m3u8');
+  }
+
+  /// Direct MP4 files win over HLS playlists, because they need no FFmpeg
+  /// remux; within each group the largest rendition wins.
+  static int _compareVideos(_PinVideo a, _PinVideo b) {
+    if (a.needsConversion != b.needsConversion) {
+      return a.needsConversion ? 1 : -1;
+    }
+    return b.score.compareTo(a.score);
+  }
 
   static bool _isOriginalSize(String key) =>
       key == 'orig' || key.endsWith('_orig');
@@ -1136,7 +1231,7 @@ class PinterestClient {
     final name = p.basenameWithoutExtension(path);
     final kind = LinkParser.isGifFile(url)
         ? MediaKind.gif
-        : url.contains('.mp4') || url.contains('/videos/')
+        : url.contains('.mp4') || url.contains('/videos/') || _isHls(url)
         ? MediaKind.video
         : MediaKind.image;
     final target = kind == MediaKind.image ? _originalImageUrl(url) : url;
@@ -1148,6 +1243,7 @@ class PinterestClient {
       subreddit: 'Pinterest',
       videoUrl: kind == MediaKind.image ? null : target,
       images: kind == MediaKind.image ? [target] : const [],
+      needsConversion: kind == MediaKind.video && _isHls(target),
     );
   }
 }
@@ -1161,19 +1257,23 @@ class _CachedPin {
   bool get isFresh => DateTime.now().isBefore(expires);
 }
 
-/// One MP4 variant found in the pin state, ranked by its resolution.
+/// One video variant found in the pin state, ranked by its resolution.
 class _PinVideo {
   const _PinVideo(
     this.url, {
     this.width = 0,
     this.height = 0,
     this.durationMs = 0,
+    this.needsConversion = false,
   });
 
   final String url;
   final int width;
   final int height;
   final int durationMs;
+
+  /// True when [url] is an HLS playlist rather than a direct MP4.
+  final bool needsConversion;
 
   int get score => width <= 0 ? 0 : (height > 0 ? width * height : width * width);
 }
