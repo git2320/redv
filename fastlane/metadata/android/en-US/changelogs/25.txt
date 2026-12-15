@@ -1,1 +1,1 @@
-One-tap Download all saved pins button on the Pinterest account screen walks every saved board, including private ones, automatically.
+One-tap Download all saved pins button on the Pinterest account screen, plus much faster parallel pin resolution for large and older boards.

@@ -51,7 +51,8 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
   bool _stopImporting = false;
   Completer<void>? _pageDone;
   final List<String> _boards = [];
-  Future<void> _webLock = Future<void>.value();
+  int _webActive = 0;
+  final List<Completer<void>> _webQueue = [];
 
   String _status = 'Opening Pinterest…';
   String? _fatal;
@@ -759,9 +760,14 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
 
   }
 
-  /// How many pin pages are fetched at once. Four keeps a long board moving
+  /// How many pin pages are fetched at once. Six keeps a long board moving
   /// without hammering Pinterest or the phone's radio.
-  static const _pinWorkers = 4;
+  static const _pinWorkers = 6;
+
+  /// How many pins may use the import WebView at once. Each pin posts its own
+  /// uniquely keyed requests, so several private pins resolve in parallel
+  /// instead of waiting one after another.
+  static const _webWorkers = 3;
 
   Future<void> _import() async {
     if (!mounted) return;
@@ -855,17 +861,38 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
       );
     }
 
-    Future<Map<String, dynamic>?> _readPinProbe(String key) async {
+    Future<Map<String, Map<String, dynamic>>> _readPinProbes(String key) async {
+      const script = r'''
+        (() => {
+          const all = window.__redvPin || {};
+          const key = "__KEY__";
+          return JSON.stringify({
+            r: all[key + 'r'] || '',
+            g: all[key + 'g'] || '',
+            h: all[key + 'h'] || ''
+          });
+        })()
+      ''';
       try {
         final raw = await _controller.runJavaScriptReturningResult(
-          '(window.__redvPin && window.__redvPin[${jsonEncode(key)}]) || ""',
+          script.replaceAll('__KEY__', key),
         );
         final text = _jsText(raw);
-        if (text.isEmpty) return null;
+        if (text.isEmpty) return <String, Map<String, dynamic>>{};
         final decoded = jsonDecode(text);
-        return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
+        if (decoded is! Map) return <String, Map<String, dynamic>>{};
+        final out = <String, Map<String, dynamic>>{};
+        for (final entry in decoded.entries) {
+          final value = entry.value?.toString() ?? '';
+          if (value.isEmpty) continue;
+          final probe = jsonDecode(value);
+          if (probe is Map) {
+            out[entry.key.toString()] = Map<String, dynamic>.from(probe);
+          }
+        }
+        return out;
       } catch (_) {
-        return null;
+        return <String, Map<String, dynamic>>{};
       }
     }
 
@@ -884,23 +911,22 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
         AppLogger.log('pinterest', 'pin $id webview script failed: $e');
         return null;
       }
-      final seen = <String, String>{};
       final done = <String>{};
-      for (var attempt = 0; attempt < 48; attempt++) {
-        await Future<void>.delayed(const Duration(milliseconds: 250));
+      for (var attempt = 0; attempt < 80; attempt++) {
+        await Future<void>.delayed(const Duration(milliseconds: 120));
         if (!mounted) return null;
-        for (final entry in const [('r', 'resource'), ('g', 'graphql'), ('h', 'page')]) {
+        final probes = await _readPinProbes(key);
+        for (final entry
+            in const [('r', 'resource'), ('g', 'graphql'), ('h', 'page')]) {
           final suffix = entry.$1;
-          final kind = entry.$2;
-          final probe = await _readPinProbe(key + suffix);
+          if (done.contains(suffix)) continue;
+          final probe = probes[suffix];
           if (probe == null) continue;
+          done.add(suffix);
+          final kind = entry.$2;
           final body = probe['body']?.toString() ?? '';
           final source = probe['source']?.toString() ?? kind;
           final status = probe['status'];
-          final stamp = '$status:${body.length}:${body.hashCode}';
-          if (seen[suffix] == stamp) continue;
-          seen[suffix] = stamp;
-          done.add(suffix);
           AppLogger.log(
             'pinterest',
             'pin $id $source answered $status (${body.length} bytes)',
@@ -931,10 +957,24 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
     Future<PinterestPin?> _webviewPin(
       String id,
       PinterestClient client,
-    ) {
-      final run = _webLock.then((_) => _fetchPinInWebView(id, client));
-      _webLock = run.then((_) {}, onError: (_) {});
-      return run;
+    ) async {
+      if (_webActive >= _webWorkers) {
+        final wait = Completer<void>();
+        _webQueue.add(wait);
+        await wait.future;
+      } else {
+        _webActive++;
+      }
+      try {
+        return await _fetchPinInWebView(id, client);
+      } finally {
+        if (_webQueue.isNotEmpty) {
+          final next = _webQueue.removeAt(0);
+          if (!next.isCompleted) next.complete();
+        } else {
+          _webActive--;
+        }
+      }
     }
 
     Future<void> worker() async {
@@ -944,6 +984,7 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
         if (index >= total) return;
         next++;
         final id = ids[index];
+        final started = DateTime.now();
 
         PinterestPin? pin;
         if (history.hasSeen(id) || history.hasPin(id)) {
@@ -972,6 +1013,10 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
         }
 
         if (pin != null) {
+          AppLogger.log(
+            'pinterest',
+            'pin $id resolved in ${DateTime.now().difference(started).inMilliseconds}ms',
+          );
           if (pin.media.isEmpty) {
             try {
               await serial(
