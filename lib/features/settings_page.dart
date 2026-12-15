@@ -98,6 +98,16 @@ class SettingsPage extends StatelessWidget {
             value: settings.backgroundAudio,
             onChanged: settings.setBackgroundAudio,
           ),
+          SectionHeader('Browser'),
+          SectionSwitch(
+            icon: Icons.radar_rounded,
+            title: 'Detect videos automatically',
+            subtitle:
+                'Scan video pages with yt-dlp as soon as they open in the '
+                'Browser tab',
+            value: settings.autoDetectVideos,
+            onChanged: settings.setAutoDetectVideos,
+          ),
           SectionHeader(l.t('settings_library')),
           SectionTile(
             icon: Icons.storage_rounded,

@@ -1,0 +1,1 @@
+Browse any website in the new Browser tab with your Reddit, X and Pinterest sessions already signed in. Built-in yt-dlp lists every video and audio format on a page, downloads them with the queue, and merges separate audio streams with FFmpeg.

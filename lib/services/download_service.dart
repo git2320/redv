@@ -11,6 +11,9 @@ import 'package:path/path.dart' as p;
 import '../core/app_logger.dart';
 import '../core/config.dart';
 import '../core/utils.dart';
+import '../browser/media_link.dart';
+import '../browser/ytdlp_link.dart';
+import '../browser/ytdlp_service.dart';
 import '../data/media_store.dart';
 import '../data/models.dart';
 import '../data/queue_store.dart';
@@ -70,6 +73,12 @@ class DownloadService extends ChangeNotifier {
 
   static String _postKey(String url) {
     final value = url.trim();
+    final media = MediaLink.tryParse(value);
+    if (media != null) return media.url;
+    final ytdlp = YtdlpLink.tryParse(value);
+    if (ytdlp != null) {
+      return 'ytdlp:${ytdlp.pageUrl}#${ytdlp.formatId ?? 'best'}';
+    }
     if (XClient.isXHost(value)) return XClient.postKey(value);
     if (PinterestClient.isPinterestHost(value)) {
       return PinterestClient.pinKey(value);
@@ -82,10 +91,32 @@ class DownloadService extends ChangeNotifier {
   static String _mediaKey(String url) {
     final value = url.trim();
     if (value.isEmpty) return '';
+    final ytdlp = YtdlpLink.tryParse(value);
+    if (ytdlp != null) {
+      // The direct media URL behind a yt-dlp link expires, so the page and
+      // format id are the stable identity of the file.
+      return 'ytdlp:${ytdlp.pageUrl}#${ytdlp.formatId ?? 'best'}';
+    }
+    final media = MediaLink.tryParse(value);
+    if (media != null) return _mediaKey(media.url);
     if (PinterestClient.isPinimgHost(value)) {
       return PinterestClient.mediaKey(value);
     }
     return XClient.mediaKey(value);
+  }
+
+  /// True for the internal links the browser queues (`ytdlp:`/`media:`).
+  static bool _isBrowserLink(String url) =>
+      YtdlpLink.isLink(url) || MediaLink.isLink(url);
+
+  /// The page a queued item came from, so the library shows a real link for
+  /// browser and yt-dlp downloads instead of the internal queue link.
+  static String _sourceUrlFor(String url) {
+    final ytdlp = YtdlpLink.tryParse(url);
+    if (ytdlp != null) return ytdlp.pageUrl;
+    final media = MediaLink.tryParse(url);
+    if (media != null) return media.referer ?? media.url;
+    return url;
   }
 
   /// True when [url] is already queued, downloaded or kept in the vault/trash.
@@ -272,13 +303,25 @@ class DownloadService extends ChangeNotifier {
         throw RedditException('Wi-Fi only is on. Connect to Wi-Fi or turn the setting off.');
       }
 
-      final resolved = XClient.isXHost(item.url) ||
-              XClient.isTwimgHost(item.url)
-          ? await x.resolve(item.url)
-          : PinterestClient.isPinterestHost(item.url) ||
-                PinterestClient.isPinimgHost(item.url)
-          ? await pinterest.resolve(item.url)
-          : await reddit.resolve(item.url);
+      final ResolvedMedia resolved;
+      if (YtdlpLink.isLink(item.url)) {
+        resolved = await _resolveYtdlp(item.url);
+      } else if (MediaLink.isLink(item.url)) {
+        final link = MediaLink.tryParse(item.url);
+        if (link == null) {
+          throw RedditException('This browser download link is damaged.');
+        }
+        resolved = await YtdlpService.instance
+            .resolveMedia(link.url, link.kind, referer: link.referer);
+      } else if (XClient.isXHost(item.url) ||
+          XClient.isTwimgHost(item.url)) {
+        resolved = await x.resolve(item.url);
+      } else if (PinterestClient.isPinterestHost(item.url) ||
+          PinterestClient.isPinimgHost(item.url)) {
+        resolved = await pinterest.resolve(item.url);
+      } else {
+        resolved = await reddit.resolve(item.url);
+      }
       final displayTitle = (item.title.trim().isEmpty || item.title == 'Queued download')
           ? resolved.title
           : item.title;
@@ -330,7 +373,7 @@ class DownloadService extends ChangeNotifier {
 
         var finished = 0;
         await _forEachLimited(jobs, _parallelImages, (job, _) async {
-          await _downloadImage(job.url, job.target, token);
+          await _downloadImage(job.url, job.target, token, resolved.headers);
           final file = File(job.target);
           // Images are their own thumbnail; no extra file is generated or
           // downloaded for them. GIFs and videos still get a still frame.
@@ -340,7 +383,7 @@ class DownloadService extends ChangeNotifier {
             title: count > 1 ? '$displayTitle (${job.index})' : displayTitle,
             subreddit: resolved.subreddit,
             author: resolved.author,
-            sourceUrl: item.url,
+            sourceUrl: _sourceUrlFor(item.url),
             mediaUrl: job.mediaKey.isEmpty ? null : job.mediaKey,
             kind: MediaKind.image,
             sizeBytes: await file.length(),
@@ -366,8 +409,10 @@ class DownloadService extends ChangeNotifier {
         throw RedditException('No downloadable media was found at this link.');
       }
 
-      final videoKey = _mediaKey(videoUrl);
-      if (videoKey.isNotEmpty && knowsMedia(videoUrl)) {
+      final browserLink = _isBrowserLink(item.url);
+      final videoKey = browserLink ? _mediaKey(item.url) : _mediaKey(videoUrl);
+      final knownUrl = browserLink ? item.url : videoUrl;
+      if (videoKey.isNotEmpty && knowsMedia(knownUrl)) {
         // Already saved from another post; do not download the same clip again.
         await queue.update(current.copyWith(
           status: QueueStatus.done,
@@ -382,8 +427,11 @@ class DownloadService extends ChangeNotifier {
         claimedMedia.add(videoKey);
       }
 
-      final videoExt = resolved.kind == MediaKind.audio ? _extensionFor(videoUrl, '.mp3') : '.mp4';
-      final hls = resolved.needsConversion;
+      final videoExt = resolved.kind == MediaKind.audio
+          ? (_isHlsUrl(videoUrl) ? '.m4a' : _extensionFor(videoUrl, '.mp3'))
+          : '.mp4';
+      final hls = resolved.needsConversion || _isHlsUrl(videoUrl);
+      final mediaHeaders = _mergeHeaders(videoUrl, resolved.headers);
       final tempVideo = p.join(
         Directory.systemTemp.path,
         hls
@@ -399,7 +447,7 @@ class DownloadService extends ChangeNotifier {
       current = current.copyWith(title: displayTitle);
       await queue.update(current.copyWith(status: QueueStatus.downloading, progress: 0.05));
       if (hls) {
-        final selection = await _resolveHls(videoUrl, token);
+        final selection = await _resolveHls(videoUrl, token, mediaHeaders);
         if (token.isCancelled) throw _canceled(videoUrl);
         await queue.update(current.copyWith(
           status: QueueStatus.processing,
@@ -409,6 +457,7 @@ class DownloadService extends ChangeNotifier {
           selection: selection,
           output: tempVideo,
           token: token,
+          headers: mediaHeaders,
         );
         await queue.update(current.copyWith(
           status: QueueStatus.processing,
@@ -419,7 +468,7 @@ class DownloadService extends ChangeNotifier {
           videoUrl,
           tempVideo,
           cancelToken: token,
-          options: Options(headers: _headersFor(videoUrl)),
+          options: Options(headers: mediaHeaders),
           onReceiveProgress: (received, total) {
             if (total <= 0) return;
             final now = DateTime.now().millisecondsSinceEpoch;
@@ -439,7 +488,9 @@ class DownloadService extends ChangeNotifier {
             resolved.audioUrl!,
             tempAudio,
             cancelToken: token,
-            options: Options(headers: _headersFor(resolved.audioUrl!)),
+            options: Options(
+              headers: _mergeHeaders(resolved.audioUrl!, resolved.headers),
+            ),
           );
         }
       }
@@ -499,7 +550,7 @@ class DownloadService extends ChangeNotifier {
         title: displayTitle,
         subreddit: resolved.subreddit,
         author: resolved.author,
-        sourceUrl: item.url,
+        sourceUrl: _sourceUrlFor(item.url),
         mediaUrl: videoKey.isEmpty ? null : videoKey,
         kind: resolved.kind,
         sizeBytes: await file.length(),
@@ -541,20 +592,21 @@ class DownloadService extends ChangeNotifier {
     }
   }
 
-  /// Downloads a Pinterest image, falling back to a smaller CDN size when the
-  /// `originals` file does not exist (some private and older pins only keep a
-  /// resized copy).
+  /// Downloads an image. Pinterest `originals` files can be missing on private
+  /// and older pins, so a smaller CDN size is tried before giving up.
   Future<void> _downloadImage(
     String url,
     String target,
     CancelToken token,
+    Map<String, String> headers,
   ) async {
+    final merged = _mergeHeaders(url, headers);
     try {
       await _dio.download(
         url,
         target,
         cancelToken: token,
-        options: Options(headers: _headersFor(url)),
+        options: Options(headers: merged),
       );
       return;
     } on DioException catch (e) {
@@ -565,7 +617,7 @@ class DownloadService extends ChangeNotifier {
             fallback,
             target,
             cancelToken: token,
-            options: Options(headers: _headersFor(fallback)),
+            options: Options(headers: _mergeHeaders(fallback, headers)),
           );
           return;
         } on DioException catch (fallbackError) {
@@ -597,21 +649,54 @@ class DownloadService extends ChangeNotifier {
     await Future.wait(List.generate(workers, (_) => worker()));
   }
 
+  static bool _isHlsUrl(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return false;
+    if (uri.path.endsWith('.m3u8')) return true;
+    return uri.query.contains('m3u8');
+  }
+
+  static String _origin(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.host.isEmpty) return url;
+    return '${uri.scheme}://${uri.host}';
+  }
+
+  /// Resolves a queued yt-dlp link by probing the page again: the direct CDN
+  /// URLs yt-dlp returned when the user tapped Download may have expired.
+  Future<ResolvedMedia> _resolveYtdlp(String raw) async {
+    final link = YtdlpLink.tryParse(raw);
+    if (link == null) throw RedditException('This download link is damaged.');
+    try {
+      final media = await YtdlpService.instance.resolve(link);
+      if (media == null) {
+        throw RedditException('yt-dlp found no downloadable video on that page.');
+      }
+      return media;
+    } on YtdlpException catch (e) {
+      throw RedditException('yt-dlp: ${e.message}');
+    }
+  }
+
   static DioException _canceled(String url) => DioException(
         requestOptions: RequestOptions(path: url),
         type: DioExceptionType.cancel,
       );
 
   /// Fetches an HLS master playlist and chooses the best video (and optional
-  /// audio) rendition. Pinterest HLS playlists are small, so the playlist text
-  /// is read with the same headers as the media itself.
-  Future<HlsSelection> _resolveHls(String url, CancelToken token) async {
+  /// audio) rendition. The playlist is read with the same headers as the media
+  /// itself, so hotlink-protected CDNs and logged-in sessions keep working.
+  Future<HlsSelection> _resolveHls(
+    String url,
+    CancelToken token,
+    Map<String, String> headers,
+  ) async {
     final response = await _dio.get<String>(
       url,
       cancelToken: token,
       options: Options(
         responseType: ResponseType.plain,
-        headers: _headersFor(url),
+        headers: _mergeHeaders(url, headers),
       ),
     );
     final uri = Uri.parse(url);
@@ -630,17 +715,23 @@ class DownloadService extends ChangeNotifier {
     required HlsSelection selection,
     required String output,
     required CancelToken token,
+    Map<String, String> headers = const {},
   }) async {
     if (token.isCancelled) throw _canceled(selection.videoUrl);
     final outputFile = File(output);
     if (await outputFile.exists()) await outputFile.delete();
+    final userAgent = headers['User-Agent'] ?? AppConfig.userAgent;
+    final referer = headers['Referer'] ?? _origin(selection.videoUrl);
+    final cookie = headers['Cookie'] ?? '';
+    final headerLines = StringBuffer()
+      ..write('Referer: $referer\r\n')
+      ..write('Origin: ${_origin(referer)}\r\n');
+    if (cookie.isNotEmpty) headerLines.write('Cookie: $cookie\r\n');
     final args = <String>[
       '-y',
       '-protocol_whitelist', 'file,http,https,tcp,tls,crypto',
-      '-user_agent', AppConfig.userAgent,
-      '-headers',
-      'Referer: https://www.pinterest.com/\r\n'
-          'Origin: https://www.pinterest.com\r\n',
+      '-user_agent', userAgent,
+      '-headers', headerLines.toString(),
       '-allowed_extensions', 'm3u8,mp4,m4a,m4s,ts,cmfv,cmfa,key',
       '-extension_picky', '0',
       '-i', selection.videoUrl,
@@ -681,7 +772,7 @@ class DownloadService extends ChangeNotifier {
         '${logs.length > 800 ? logs.substring(logs.length - 800) : logs}',
       );
       throw RedditException(
-        'Pinterest returned an HLS video that could not be converted.',
+        'This HLS video could not be converted to MP4.',
       );
     }
   }
@@ -729,6 +820,15 @@ class DownloadService extends ChangeNotifier {
       };
     }
     return const {};
+  }
+
+  /// Site headers plus the headers the resolver supplied (yt-dlp `http_headers`,
+  /// the page that linked the file, cookies for the same site).
+  Map<String, String> _mergeHeaders(String url, Map<String, String> extra) {
+    if (extra.isEmpty) return _headersFor(url);
+    final headers = <String, String>{..._headersFor(url), ...extra};
+    headers.removeWhere((key, value) => value.isEmpty);
+    return headers;
   }
 
   String _extOr(String url, String fallback) => _extensionFor(url, fallback);

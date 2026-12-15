@@ -33,7 +33,7 @@ android {
 
     defaultConfig {
         applicationId = "com.redv"
-        minSdk = flutter.minSdkVersion
+        minSdk = maxOf(flutter.minSdkVersion, 24)
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
@@ -90,4 +90,10 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    // Bundled Python 3 + yt-dlp + QuickJS, used by BrowserPage to probe any
+    // page for downloadable video/audio. Maven Central coordinates.
+    implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
 }

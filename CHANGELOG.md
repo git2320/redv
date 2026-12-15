@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.11.0
+
+### Browser
+
+- New **Browser** tab that surfs any website inside redv and shares the
+  Reddit, X and Pinterest sessions you already connected, so those sites open
+  signed in. There is a start page with quick links, a desktop-site toggle and
+  the usual back, forward and reload controls.
+- Every page is scanned for media (videos, audio, images) in the page itself,
+  its JSON-LD metadata and its network requests. Anything found is listed in a
+  **Videos** sheet and can be saved to the library directly.
+- yt-dlp is built into the app, so video pages are read properly instead of
+  hoping for a plain MP4 link. The sheet lists every available rendition with
+  its size, including streams that keep video and audio separate: redv
+  downloads both and merges them with FFmpeg. HLS-only pages are remuxed to
+  MP4 the same way Pinterest video pins already were.
+- The probe runs automatically on YouTube, X, Reddit, Pinterest, TikTok,
+  Instagram and similar pages (switchable in Settings), and can be run by hand
+  from the browser bar or the overflow menu.
+- Browser downloads keep the page they came from as their source, send the
+  right `Referer` and session cookies to hotlink-protected CDNs, and reuse the
+  existing queue, progress, cancel, thumbnail and deduplication paths.
+- Session cookies are exported to yt-dlp for the current site only, so
+  logged-in pages resolve privately.
+- The overflow menu also offers **Update yt-dlp engine** for when a site
+  changes and extraction starts failing.
+
 ## 1.10.6
 
 ### Pinterest

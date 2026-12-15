@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../app.dart';
+import '../browser/browser_page.dart';
 import '../core/l10n.dart';
 import '../data/queue_store.dart';
 import '../services/download_service.dart';
@@ -74,6 +75,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
 
   static const _pages = [
     LibraryPage(),
+    BrowserPage(),
     QueuePage(),
     ToolsPage(),
     VaultPage(),
@@ -88,7 +90,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
 
     return Scaffold(
       body: IndexedStack(index: _index, children: _pages),
-      floatingActionButton: (_index == 0 || _index == 1)
+      floatingActionButton: (_index == 0 || _index == 2)
           ? FloatingActionButton.extended(
               onPressed: () => showAddLinkSheet(context),
               icon: const Icon(Icons.add_link_rounded),
@@ -103,6 +105,11 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
             icon: const Icon(Icons.video_library_outlined),
             selectedIcon: const Icon(Icons.video_library_rounded),
             label: l.t('library'),
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.travel_explore_outlined),
+            selectedIcon: const Icon(Icons.travel_explore_rounded),
+            label: l.t('browser'),
           ),
           NavigationDestination(
             icon: Badge(
