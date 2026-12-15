@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../app.dart';
+import '../core/app_logger.dart';
 import '../core/config.dart';
 import '../data/media_store.dart';
 import '../services/download_service.dart';
@@ -43,6 +44,9 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
   bool _done = false;
   bool _stopCollecting = false;
   bool _stopImporting = false;
+  Completer<void>? _pageDone;
+  final List<String> _boards = [];
+  Future<void> _webLock = Future<void>.value();
 
   String _status = 'Opening Pinterest…';
   String? _fatal;
@@ -126,6 +130,85 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
     })()
   ''';
 
+
+  /// Reads the board links on the profile/saved page. Runs in the WebView so
+  /// the scrolled grid is paginated exactly as the user sees it.
+  static const _boardsJs = r"""
+    (() => {
+      const user = "__USER__";
+      const skip = new Set([
+        "_saved", "_created", "_boards", "_topics", "pins", "boards",
+        "followers", "following"
+      ]);
+      const out = {};
+      for (const link of document.querySelectorAll('a[href]')) {
+        const href = link.getAttribute('href') || '';
+        if (href[0] !== '/') continue;
+        const parts = href.split('?')[0].split('#')[0].split('/').filter(Boolean);
+        if (parts.length !== 2) continue;
+        if (parts[0].toLowerCase() !== user.toLowerCase()) continue;
+        const slug = parts[1].toLowerCase();
+        if (skip.has(slug) || slug.startsWith('_')) continue;
+        out['/' + parts[0] + '/' + parts[1] + '/'] = true;
+      }
+      return JSON.stringify({
+        links: Object.keys(out),
+        atBottom: Math.ceil(window.scrollY + window.innerHeight) >=
+          (document.documentElement.scrollHeight - 2)
+      });
+    })()
+  """;
+
+  /// Asks Pinterest from inside the logged-in WebView for the pin's JSON.
+  /// The HTML page no longer carries data for some secret pins, but the
+  /// session's own resource and GraphQL endpoints do. Results land on
+  /// window.__redvPin under this call's key and are polled from Dart.
+  static const _pinJsonJs = r"""
+    (() => {
+      window.__redvPin = window.__redvPin || {};
+      const key = "__KEY__";
+      const id = "__ID__";
+      const store = (suffix, source, status, body) => {
+        window.__redvPin[key + suffix] = JSON.stringify({
+          source,
+          status,
+          body: String(body || '')
+        });
+      };
+      const csrf = (document.cookie.match(/csrftoken=([^;]+)/) || [])[1] || '';
+      const resource = '/resource/PinResource/get/?source_url=' +
+        encodeURIComponent('/pin/' + id + '/') + '&data=' +
+        encodeURIComponent(JSON.stringify({
+          options: {id: id, field_set_key: 'detailed'}
+        }));
+      fetch(resource, {
+        credentials: 'include',
+        headers: {
+          'accept': 'application/json',
+          'x-requested-with': 'XMLHttpRequest',
+          'x-pinterest-appstate': 'active',
+          'x-pinterest-source-url': '/pin/' + id + '/'
+        }
+      }).then((r) => r.text().then((t) => store('r', 'resource', r.status, t)))
+        .catch((e) => store('r', 'resource', 0, String(e)));
+
+      fetch('/_/graphql/', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'content-type': 'application/json',
+          'x-csrftoken': csrf,
+          'x-pinterest-appstate': 'active'
+        },
+        body: JSON.stringify({
+          queryHash: 'e6a351985db68d25f18ad86a39ded1a2245de77ca11d46501391721525f7acf7',
+          variables: {pinId: id, isAuth: false, isDesktop: false}
+        })
+      }).then((r) => r.text().then((t) => store('g', 'graphql', r.status, t)))
+        .catch((e) => store('g', 'graphql', 0, String(e)));
+    })()
+  """;
+
   @override
   void initState() {
     super.initState();
@@ -184,7 +267,25 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
   /// itself: Pinterest's saved tab can show an ideas feed, so the user opens
   /// the board or pin they want first and then taps Import.
   Future<void> _onPageLoaded() async {
-    if (!mounted || _collecting || _importing || _done) return;
+    if (!mounted) return;
+    final waiting = _pageDone;
+    if (waiting != null) {
+      var boardPath = '';
+      try {
+        boardPath = Uri.tryParse(await _controller.currentUrl() ?? '')?.path ?? '';
+      } catch (_) {}
+      if (_isLoginPath(boardPath)) {
+        if (!waiting.isCompleted) waiting.complete();
+        _fail(
+          'Your Pinterest session expired. Reconnect your Pinterest account '
+          'and try again.',
+        );
+        return;
+      }
+      if (!waiting.isCompleted) waiting.complete();
+      return;
+    }
+    if (_collecting || _importing || _done) return;
     var path = '';
     var current = '';
     try {
@@ -216,9 +317,8 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
     });
   }
 
-  /// Starts a fresh scan of whatever page the WebView is showing.
-  void _startImport() {
-    if (_collecting || _importing) return;
+  /// Clears the counters before a new scan or walk.
+  void _resetScan() {
     setState(() {
       _ready = false;
       _onSavedTab = false;
@@ -226,6 +326,7 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
       _fatal = null;
       _pins.clear();
       _pinLinks.clear();
+      _boards.clear();
       _found = 0;
       _queuedPins = 0;
       _queuedMedia = 0;
@@ -234,10 +335,191 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
       _progress = null;
       _stopCollecting = false;
       _stopImporting = false;
-      _status = 'Reading saved pins…';
     });
+  }
+
+  /// Starts a fresh scan of whatever page the WebView is showing.
+  void _startImport() {
+    if (_collecting || _importing) return;
+    _resetScan();
+    setState(() => _status = 'Reading saved pins…');
     unawaited(_rememberBoard());
     unawaited(_collect());
+  }
+
+  /// Walks every saved board and imports all of its pins without opening the
+  /// boards one by one.
+  void _startAllSaved() {
+    if (_collecting || _importing) return;
+    final url = PinterestClient.savedUrlFor(
+      context.read<PinterestAccount>().username,
+    );
+    if (url == null) {
+      _fail('Add your Pinterest username first, then try again.');
+      return;
+    }
+    _resetScan();
+    setState(() {
+      _collecting = true;
+      _status = 'Finding your saved boards…';
+    });
+    unawaited(_walkBoards(url));
+  }
+
+  Future<void> _openAndWait(String url) async {
+    if (!mounted) return;
+    final done = Completer<void>();
+    _pageDone = done;
+    try {
+      await _controller.loadRequest(Uri.parse(url));
+    } catch (_) {
+      if (!done.isCompleted) done.complete();
+    }
+    await done.future.timeout(
+      const Duration(seconds: 30),
+      onTimeout: () {},
+    );
+    _pageDone = null;
+    if (!mounted) return;
+    // Give the grid JavaScript a moment to paint its first cards.
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+  }
+
+  Future<void> _walkBoards(String savedUrl) async {
+    final account = context.read<PinterestAccount>();
+    final candidates = <String>[
+      savedUrl,
+      if (PinterestClient.boardsUrlFor(account.username) != null)
+        PinterestClient.boardsUrlFor(account.username)!,
+    ];
+    for (final url in candidates) {
+      if (!mounted || _fatal != null || _stopCollecting) break;
+      await _openAndWait(url);
+      if (!mounted || _fatal != null || _stopCollecting) break;
+      await _refreshSession();
+      if (!mounted) return;
+      await _collectBoardLinks(account.username ?? '');
+      if (_boards.isNotEmpty) break;
+    }
+    if (!mounted) return;
+    if (_boards.isEmpty) {
+      setState(() {
+        _collecting = false;
+        _done = true;
+        _status = _stopCollecting
+            ? 'Stopped before any saved boards were found.'
+            : 'No saved boards were found on your profile.';
+      });
+      return;
+    }
+
+    for (var i = 0; i < _boards.length; i++) {
+      if (!mounted || _fatal != null || _stopCollecting) break;
+      setState(() {
+        _status =
+            'Board ${i + 1} of ${_boards.length} · ${_pins.length} pins so far';
+      });
+      await _openAndWait(_boards[i]);
+      if (!mounted || _fatal != null || _stopCollecting) break;
+      await _collectPinIds(prefix: 'Board ${i + 1}/${_boards.length}');
+    }
+    if (!mounted) return;
+    setState(() => _collecting = false);
+    if (_fatal != null) return;
+    if (_pins.isEmpty) {
+      setState(() {
+        _done = true;
+        _status = _stopCollecting
+            ? 'Stopped before any pins were found.'
+            : 'No pins were found on your saved boards.';
+      });
+      return;
+    }
+    await _import();
+  }
+
+  Future<void> _collectBoardLinks(String username) async {
+    if (!mounted || username.isEmpty) return;
+    final script = _boardsJs.replaceAll('__USER__', username);
+    var idle = 0;
+    for (var round = 0; round < 500; round++) {
+      if (!mounted || _stopCollecting) break;
+      Object? value;
+      try {
+        value = await _controller.runJavaScriptReturningResult(script);
+      } catch (_) {
+        value = null;
+      }
+      final data = _decodeJs(value);
+      if (data != null) {
+        var added = 0;
+        final links = data['links'];
+        if (links is List) {
+          for (final raw in links) {
+            final rawHref = raw.toString().trim();
+            if (rawHref.isEmpty) continue;
+            final href = rawHref.startsWith('http')
+                ? rawHref
+                : 'https://www.pinterest.com$rawHref';
+            if (_boards.contains(href)) continue;
+            _boards.add(href);
+            added++;
+          }
+        }
+        idle = added > 0 ? 0 : idle + 1;
+        if (mounted) {
+          setState(() {
+            _status = _boards.isEmpty
+                ? 'Finding your saved boards…'
+                : 'Found ${_boards.length} saved board${_boards.length == 1 ? '' : 's'} · scrolling…';
+          });
+        }
+        if (data['atBottom'] == true && idle >= 6) break;
+      } else {
+        idle++;
+      }
+      if (!mounted || _stopCollecting) break;
+      try {
+        await _controller.runJavaScript(_scrollJs);
+      } catch (_) {}
+      await Future<void>.delayed(const Duration(milliseconds: 720));
+    }
+    _boards.sort();
+  }
+
+  /// Turns a `runJavaScriptReturningResult` value into its plain string, with
+  /// the extra JSON quoting Android WebView sometimes adds.
+  static String _jsText(Object? value) {
+    var current = value;
+    for (var i = 0; i < 3; i++) {
+      if (current is! String) break;
+      final text = current.trim();
+      if (text.length >= 2 && text.startsWith('"') && text.endsWith('"')) {
+        try {
+          current = jsonDecode(text);
+          continue;
+        } catch (_) {
+          return text;
+        }
+      }
+      return text;
+    }
+    return current is String ? current : '';
+  }
+
+  Map<String, dynamic>? _decodeJs(Object? value) {
+    var current = value;
+    for (var i = 0; i < 3; i++) {
+      if (current is! String) break;
+      final text = current.trim();
+      if (text.isEmpty) return null;
+      try {
+        current = jsonDecode(text);
+      } catch (_) {
+        return null;
+      }
+    }
+    return current is Map ? Map<String, dynamic>.from(current) : null;
   }
 
   /// Stores the board that is being imported, so the next import opens it
@@ -278,6 +560,8 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
       _fatal = null;
       _pins.clear();
       _pinLinks.clear();
+      _boards.clear();
+      _pageDone = null;
       _found = 0;
       _queuedPins = 0;
       _queuedMedia = 0;
@@ -356,7 +640,25 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
       _collecting = true;
       _status = 'Reading saved pins…';
     });
+    await _collectPinIds();
+    if (!mounted) return;
+    setState(() => _collecting = false);
+    if (_fatal != null) return;
+    if (_pins.isEmpty) {
+      setState(() {
+        _done = true;
+        _status = _stopCollecting
+            ? 'Stopped before any pins were found.'
+            : 'No pins were found on this page.';
+      });
+      return;
+    }
+    await _import();
+  }
 
+  /// Scrolls the current WebView page and adds every pin card it contains.
+  Future<void> _collectPinIds({String prefix = ''}) async {
+    if (!mounted) return;
     var idle = 0;
     const maxRounds = 900;
     for (var round = 0; round < maxRounds; round++) {
@@ -412,10 +714,11 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
         _found = _pins.length;
         final atBottom = data['atBottom'] == true;
         if (mounted) {
+          final label = prefix.isEmpty ? '' : '$prefix · ';
           setState(() {
             _status = _found == 0
-                ? 'Reading saved pins…'
-                : 'Collected $_found pin${_found == 1 ? '' : 's'} · scrolling…';
+                ? '${label}reading pins…'
+                : '${label}collected $_found pin${_found == 1 ? '' : 's'}';
           });
         }
         // One pin needs no scrolling; a grid stops after the page is exhausted.
@@ -431,18 +734,6 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
       await Future<void>.delayed(const Duration(milliseconds: 780));
     }
 
-    if (!mounted) return;
-    setState(() => _collecting = false);
-    if (_pins.isEmpty) {
-      setState(() {
-        _done = true;
-        _status = _stopCollecting
-            ? 'Stopped before any pins were found.'
-            : 'No pins were found on this page.';
-      });
-      return;
-    }
-    await _import();
   }
 
   /// How many pin pages are fetched at once. Four keeps a long board moving
@@ -494,11 +785,23 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
         mediaSaved[media.url] = saved;
         if (!saved) allKnown = false;
       }
-      // A pin whose media is already saved under another pin does not need a
-      // second queue entry.
+      // Queue the resolved media files directly, not the pin page. The
+      // download worker then needs no second Pinterest request, which would
+      // fail for secret pins resolved through the WebView session. A pin whose
+      // media is already saved under another pin does not need a new entry.
       if (!known && !allKnown) {
-        await downloads.enqueue(pin.url, title: pin.title);
-        _queuedPins++;
+        var queuedNew = false;
+        for (var index = 0; index < pin.media.length; index++) {
+          final media = pin.media[index];
+          if (mediaSaved[media.url] == true) continue;
+          if (downloads.knowsMedia(media.url)) continue;
+          final title = pin.media.length > 1
+              ? '${pin.title} (${index + 1})'
+              : pin.title;
+          final added = await downloads.enqueue(media.url, title: title);
+          if (added > 0) queuedNew = true;
+        }
+        if (queuedNew) _queuedPins++;
       }
       final stamp = DateTime.now().millisecondsSinceEpoch;
       final rows = <PinterestHistoryItem>[];
@@ -529,6 +832,92 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
       );
     }
 
+    Future<Map<String, dynamic>?> _readPinProbe(String key) async {
+      try {
+        final raw = await _controller.runJavaScriptReturningResult(
+          '(window.__redvPin && window.__redvPin[${jsonEncode(key)}]) || ""',
+        );
+        final text = _jsText(raw);
+        if (text.isEmpty) return null;
+        final decoded = jsonDecode(text);
+        return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    Future<PinterestPin?> _fetchPinInWebView(
+      String id,
+      PinterestClient client,
+    ) async {
+      if (!mounted) return null;
+      final key = 'p${DateTime.now().microsecondsSinceEpoch}';
+      final script = _pinJsonJs
+          .replaceAll('__KEY__', key)
+          .replaceAll('__ID__', id);
+      try {
+        await _controller.runJavaScript(script);
+      } catch (e) {
+        AppLogger.log('pinterest', 'pin $id webview script failed: $e');
+        return null;
+      }
+      String? seenResource;
+      String? seenGraphql;
+      var resourceDone = false;
+      var graphqlDone = false;
+      for (var attempt = 0; attempt < 44; attempt++) {
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+        if (!mounted) return null;
+        for (final suffix in const ['r', 'g']) {
+          final probe = await _readPinProbe(key + suffix);
+          if (probe == null) continue;
+          final body = probe['body']?.toString() ?? '';
+          final source = probe['source']?.toString() ?? suffix;
+          final status = probe['status'];
+          final stamp = '$status:${body.length}:${body.hashCode}';
+          if (suffix == 'r') {
+            if (seenResource == stamp) continue;
+            seenResource = stamp;
+            resourceDone = true;
+          } else {
+            if (seenGraphql == stamp) continue;
+            seenGraphql = stamp;
+            graphqlDone = true;
+          }
+          AppLogger.log(
+            'pinterest',
+            'pin $id $source answered $status (${body.length} bytes)',
+          );
+          if (status != 200) continue;
+          final pin = PinterestClient.parsePinJson(body, id);
+          if (pin != null && pin.media.isNotEmpty) {
+            client.rememberPin(pin);
+            AppLogger.log(
+              'pinterest',
+              'pin $id resolved through WebView $source '
+              '(${pin.media.length} media)',
+            );
+            return pin;
+          }
+          AppLogger.log(
+            'pinterest',
+            'pin $id $source response had no media',
+          );
+        }
+        if (resourceDone && graphqlDone) return null;
+      }
+      return null;
+    }
+
+    Future<PinterestPin?> _webviewPin(
+      String id,
+      PinterestClient client,
+    ) {
+      final run = _webLock.then((_) => _fetchPinInWebView(id, client));
+      _webLock = run.then((_) {}, onError: (_) {});
+      return run;
+    }
+
     Future<void> worker() async {
       while (true) {
         if (!mounted || _stopImporting) return;
@@ -541,14 +930,25 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
         if (history.hasSeen(id) || history.hasPin(id)) {
           _skipped++;
         } else {
+          String? reason;
           try {
             pin = await client.fetchPin(id, pageUrl: _pageUrlFor(id));
-          } on PinterestException {
-            // Leave the pin unseen so the next import can retry it; a private
-            // pin often fails once and then works with a refreshed session.
-            _failed++;
-          } catch (_) {
-            _failed++;
+          } on PinterestException catch (e) {
+            reason = '${e.code ?? ''} ${e.message}'.trim();
+          } catch (e) {
+            reason = e.toString();
+          }
+          if (pin == null) {
+            AppLogger.log(
+              'pinterest',
+              'pin $id page failed ($reason); asking the WebView session',
+            );
+            pin = await _webviewPin(id, client);
+            if (pin == null) {
+              // Leave the pin unseen so the next import can retry it.
+              _failed++;
+              AppLogger.log('pinterest', 'pin $id could not be resolved');
+            }
           }
         }
 
@@ -673,6 +1073,8 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
       _progress = null;
       _pins.clear();
       _pinLinks.clear();
+      _boards.clear();
+      _pageDone = null;
       _found = 0;
       _queuedPins = 0;
       _queuedMedia = 0;
@@ -683,9 +1085,12 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
   }
 
   Widget _summary(ColorScheme colors) {
+    final boardsLine = _boards.isEmpty
+        ? ''
+        : '${_boards.length} saved boards scanned\n';
     final body = _pins.isEmpty
         ? _status
-        : '${_pins.length} pins scanned\n'
+        : '$boardsLine${_pins.length} pins scanned\n'
               '$_queuedMedia media found from $_queuedPins new pins\n'
               '$_skipped already imported or without media\n'
               '$_failed could not be resolved';
@@ -720,6 +1125,12 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
           onPressed: () => pushPage(context, const PinterestHistoryPage()),
           icon: const Icon(Icons.history_rounded),
           label: const Text('View Pinterest import history'),
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: _startAllSaved,
+          icon: const Icon(Icons.download_for_offline_rounded),
+          label: const Text('Download all saved pins'),
         ),
         const SizedBox(height: 8),
         OutlinedButton.icon(
@@ -829,20 +1240,38 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
                         style: const TextStyle(fontSize: 12, height: 1.4),
                       ),
                     ),
-                    if (_ready && !busy && !_onSavedTab) ...[
+                    if (_ready && !busy) ...[
                       const SizedBox(width: 4),
-                      Tooltip(
-                        message: 'Open the saved pins tab',
-                        child: IconButton(
-                          onPressed: _openSavedTab,
-                          visualDensity: VisualDensity.compact,
-                          icon: const Icon(Icons.bookmarks_rounded, size: 20),
+                      if (_onSavedTab)
+                        FilledButton(
+                          onPressed: _startAllSaved,
+                          child: const Text('Import all'),
+                        )
+                      else ...[
+                        Tooltip(
+                          message: 'Open the saved pins tab',
+                          child: IconButton(
+                            onPressed: _openSavedTab,
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(Icons.bookmarks_rounded, size: 20),
+                          ),
                         ),
-                      ),
-                      FilledButton(
-                        onPressed: _startImport,
-                        child: const Text('Import'),
-                      ),
+                        Tooltip(
+                          message: 'Download all saved pins',
+                          child: IconButton(
+                            onPressed: _startAllSaved,
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(
+                              Icons.download_for_offline_rounded,
+                              size: 20,
+                            ),
+                          ),
+                        ),
+                        FilledButton(
+                          onPressed: _startImport,
+                          child: const Text('Import'),
+                        ),
+                      ],
                     ],
                   ],
                 ),

@@ -641,5 +641,118 @@ void main() {
         'https://i.pinimg.com/originals/aa/bb/cc/$asked.jpg',
       );
     });
+
+    test('reads a secret pin from a PinResource JSON answer', () {
+      final body = jsonEncode({
+        'resource_response': {
+          'status': 'success',
+          'data': {
+            'id': '998877665544332211',
+            'type': 'pin',
+            'grid_title': 'Private recipe',
+            'pinner': {'username': 'private_cook'},
+            'images': {
+              '236x': {
+                'url': 'https://i.pinimg.com/236x/12/34/56/private.jpg',
+              },
+              'orig': {
+                'url': 'https://i.pinimg.com/originals/12/34/56/private.jpg',
+              },
+            },
+            'videos': null,
+          },
+        },
+      });
+
+      final pin = PinterestClient.parsePinJson(body, '998877665544332211');
+
+      expect(pin, isNotNull);
+      expect(pin!.id, '998877665544332211');
+      expect(pin.title, 'Private recipe');
+      expect(pin.author, 'private_cook');
+      expect(pin.media.single.kind, MediaKind.image);
+      expect(
+        pin.media.single.url,
+        'https://i.pinimg.com/originals/12/34/56/private.jpg',
+      );
+    });
+
+    test('reads a video pin from a GraphQL JSON answer', () {
+      final body = jsonEncode({
+        'data': {
+          'v3GetPinQueryv2': {
+            '__typename': 'PinResponse',
+            'data': {
+              'entityId': '123456789012345678',
+              'type': 'pin',
+              'gridTitle': 'Saved video',
+              'pinner': {'username': 'clipper'},
+              'images_orig': {
+                'url': 'https://i.pinimg.com/originals/44/55/66/poster.jpg',
+              },
+              'videos': {
+                'videoList': {
+                  'v720P': {
+                    'url':
+                        'https://v1.pinimg.com/videos/mc/720p/aa/bb/clip.mp4',
+                    'width': 720,
+                    'height': 1280,
+                    'duration': 9000,
+                  },
+                },
+              },
+            },
+          },
+        },
+      });
+
+      final pin = PinterestClient.parsePinJson(body, '123456789012345678');
+
+      expect(pin, isNotNull);
+      expect(pin!.media, hasLength(1));
+      expect(pin.media.single.kind, MediaKind.video);
+      expect(
+        pin.media.single.url,
+        'https://v1.pinimg.com/videos/mc/720p/aa/bb/clip.mp4',
+      );
+      expect(pin.media.single.width, 720);
+      expect(pin.media.single.durationMs, 9000);
+    });
+
+    test('ignores board objects inside JSON answers', () {
+      final body = jsonEncode({
+        'data': {
+          'boards': {
+            '1': {
+              'id': '1',
+              'type': 'board',
+              'name': 'A board',
+              'images': {
+                'orig': {
+                  'url': 'https://i.pinimg.com/originals/aa/bb/cc/cover.jpg',
+                },
+              },
+            },
+          },
+          'pin': {
+            'id': '222222222222222222',
+            'type': 'pin',
+            'grid_title': 'The pin',
+            'images_orig': {
+              'url': 'https://i.pinimg.com/originals/aa/bb/cc/thepin.jpg',
+            },
+          },
+        },
+      });
+
+      final pin = PinterestClient.parsePinJson(body, '222222222222222222');
+
+      expect(pin, isNotNull);
+      expect(pin!.title, 'The pin');
+      expect(
+        pin.media.single.url,
+        'https://i.pinimg.com/originals/aa/bb/cc/thepin.jpg',
+      );
+    });
   });
 }
