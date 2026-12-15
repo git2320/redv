@@ -15,6 +15,7 @@ import '../data/media_store.dart';
 import '../data/models.dart';
 import '../data/queue_store.dart';
 import '../data/settings.dart';
+import '../pinterest/hls.dart';
 import '../pinterest/pinterest_client.dart';
 import '../reddit/link_parser.dart';
 import '../reddit/reddit_client.dart';
@@ -116,8 +117,10 @@ class DownloadService extends ChangeNotifier {
     final candidates = urls.isEmpty ? [input.trim()] : urls;
     var queued = 0;
     for (final url in candidates) {
-      final value = url.trim();
+      var value = url.trim();
       if (value.isEmpty) continue;
+      // A bare Pinterest pin id is a valid input, just like a pin URL.
+      value = PinterestClient.pinUrlFromId(value) ?? value;
       final key = _postKey(value);
       final inLibrary = library.all.any(
         (item) => _postKey(item.sourceUrl ?? '') == key,
@@ -380,8 +383,14 @@ class DownloadService extends ChangeNotifier {
       }
 
       final videoExt = resolved.kind == MediaKind.audio ? _extensionFor(videoUrl, '.mp3') : '.mp4';
-      final tempVideo = p.join(Directory.systemTemp.path, 'redv_${stamp}_v${_extOr(videoUrl, videoExt)}');
-      final tempAudio = resolved.audioUrl != null
+      final hls = resolved.needsConversion;
+      final tempVideo = p.join(
+        Directory.systemTemp.path,
+        hls
+            ? 'redv_${stamp}_v.mp4'
+            : 'redv_${stamp}_v${_extOr(videoUrl, videoExt)}',
+      );
+      final tempAudio = !hls && resolved.audioUrl != null
           ? p.join(Directory.systemTemp.path, 'redv_${stamp}_a.m4a')
           : null;
       tempFiles.add(File(tempVideo));
@@ -389,32 +398,50 @@ class DownloadService extends ChangeNotifier {
 
       current = current.copyWith(title: displayTitle);
       await queue.update(current.copyWith(status: QueueStatus.downloading, progress: 0.05));
-      await _dio.download(
-        videoUrl,
-        tempVideo,
-        cancelToken: token,
-        options: Options(headers: _headersFor(videoUrl)),
-        onReceiveProgress: (received, total) {
-          if (total <= 0) return;
-          final now = DateTime.now().millisecondsSinceEpoch;
-          if (now - _lastProgressTick < 400) return;
-          _lastProgressTick = now;
-          final share = resolved.audioUrl != null ? 0.75 : 0.9;
-          queue.update(current.copyWith(
-            status: QueueStatus.downloading,
-            progress: 0.05 + share * (received / total),
-          ));
-        },
-      );
-
-      if (tempAudio != null && resolved.audioUrl != null) {
-        await queue.update(current.copyWith(status: QueueStatus.downloading, progress: 0.82));
-        await _dio.download(
-          resolved.audioUrl!,
-          tempAudio,
-          cancelToken: token,
-          options: Options(headers: _headersFor(resolved.audioUrl!)),
+      if (hls) {
+        final selection = await _resolveHls(videoUrl, token);
+        if (token.isCancelled) throw _canceled(videoUrl);
+        await queue.update(current.copyWith(
+          status: QueueStatus.processing,
+          progress: 0.15,
+        ));
+        await _convertHls(
+          selection: selection,
+          output: tempVideo,
+          token: token,
         );
+        await queue.update(current.copyWith(
+          status: QueueStatus.processing,
+          progress: 0.85,
+        ));
+      } else {
+        await _dio.download(
+          videoUrl,
+          tempVideo,
+          cancelToken: token,
+          options: Options(headers: _headersFor(videoUrl)),
+          onReceiveProgress: (received, total) {
+            if (total <= 0) return;
+            final now = DateTime.now().millisecondsSinceEpoch;
+            if (now - _lastProgressTick < 400) return;
+            _lastProgressTick = now;
+            final share = resolved.audioUrl != null ? 0.75 : 0.9;
+            queue.update(current.copyWith(
+              status: QueueStatus.downloading,
+              progress: 0.05 + share * (received / total),
+            ));
+          },
+        );
+
+        if (tempAudio != null && resolved.audioUrl != null) {
+          await queue.update(current.copyWith(status: QueueStatus.downloading, progress: 0.82));
+          await _dio.download(
+            resolved.audioUrl!,
+            tempAudio,
+            cancelToken: token,
+            options: Options(headers: _headersFor(resolved.audioUrl!)),
+          );
+        }
       }
 
       await queue.update(current.copyWith(status: QueueStatus.processing, progress: 0.9));
@@ -568,6 +595,120 @@ class DownloadService extends ChangeNotifier {
     }
 
     await Future.wait(List.generate(workers, (_) => worker()));
+  }
+
+  static DioException _canceled(String url) => DioException(
+        requestOptions: RequestOptions(path: url),
+        type: DioExceptionType.cancel,
+      );
+
+  /// Fetches an HLS master playlist and chooses the best video (and optional
+  /// audio) rendition. Pinterest HLS playlists are small, so the playlist text
+  /// is read with the same headers as the media itself.
+  Future<HlsSelection> _resolveHls(String url, CancelToken token) async {
+    final response = await _dio.get<String>(
+      url,
+      cancelToken: token,
+      options: Options(
+        responseType: ResponseType.plain,
+        headers: _headersFor(url),
+      ),
+    );
+    final uri = Uri.parse(url);
+    final master = parseHlsMaster(response.data ?? '', uri);
+    final selection = master == null ? null : selectHlsVariant(master, uri);
+    if (selection == null) {
+      throw RedditException('Could not read the HLS video playlist.');
+    }
+    return selection;
+  }
+
+  /// Remuxes an HLS stream into a plain MP4 with FFmpeg. Stream copy keeps the
+  /// original quality; Pinterest's `.cmfv`/`.cmfa` segment names need the
+  /// extension overrides below.
+  Future<void> _convertHls({
+    required HlsSelection selection,
+    required String output,
+    required CancelToken token,
+  }) async {
+    if (token.isCancelled) throw _canceled(selection.videoUrl);
+    final outputFile = File(output);
+    if (await outputFile.exists()) await outputFile.delete();
+    final args = <String>[
+      '-y',
+      '-protocol_whitelist', 'file,http,https,tcp,tls,crypto',
+      '-user_agent', AppConfig.userAgent,
+      '-headers',
+      'Referer: https://www.pinterest.com/\r\n'
+          'Origin: https://www.pinterest.com\r\n',
+      '-allowed_extensions', 'm3u8,mp4,m4a,m4s,ts,cmfv,cmfa,key',
+      '-extension_picky', '0',
+      '-i', selection.videoUrl,
+      if (selection.audioUrl != null) ...[
+        '-allowed_extensions', 'm3u8,mp4,m4a,m4s,ts,cmfv,cmfa,key',
+        '-extension_picky', '0',
+        '-i', selection.audioUrl!,
+      ],
+      '-map', '0:v:0',
+      if (selection.audioUrl != null)
+        ...['-map', '1:a:0']
+      else
+        ...['-map', '0:a?'],
+      '-c', 'copy',
+      '-bsf:a', 'aac_adtstoasc',
+      '-movflags', '+faststart',
+      output,
+    ];
+    final session = await FFmpegKit.executeWithArgumentsAsync(args);
+    final sessionId = session.getSessionId();
+    // Queue cancel stops the running FFmpeg session instead of waiting for the
+    // whole playlist to download first.
+    unawaited(token.whenCancel.then((_) => FFmpegKit.cancel(sessionId)));
+    final code = await session.getReturnCode();
+    final exists = await outputFile.exists();
+    final size = exists ? await outputFile.length() : 0;
+    final valid = exists && await _looksLikeMp4(outputFile);
+    if (token.isCancelled) {
+      await _deleteQuietly(outputFile);
+      throw _canceled(selection.videoUrl);
+    }
+    if (!ReturnCode.isSuccess(code) || size < 1024 || !valid) {
+      await _deleteQuietly(outputFile);
+      final logs = await session.getAllLogsAsString() ?? '';
+      AppLogger.log(
+        'download',
+        'HLS conversion failed (${code?.getValue()}): '
+        '${logs.length > 800 ? logs.substring(logs.length - 800) : logs}',
+      );
+      throw RedditException(
+        'Pinterest returned an HLS video that could not be converted.',
+      );
+    }
+  }
+
+  static Future<void> _deleteQuietly(File file) async {
+    try {
+      if (await file.exists()) await file.delete();
+    } catch (_) {}
+  }
+
+  /// Checks the ISO-BMFF brand at bytes 4–8, so a truncated or HTML error page
+  /// saved by FFmpeg is never treated as a finished video.
+  static Future<bool> _looksLikeMp4(File file) async {
+    RandomAccessFile? handle;
+    try {
+      handle = await file.open();
+      final header = await handle.read(12);
+      if (header.length < 8) return false;
+      final brand = String.fromCharCodes(header.sublist(4, 8));
+      return const {'ftyp', 'moov', 'wide', 'free', 'skip'}.contains(brand);
+    } catch (_) {
+      return false;
+    } finally {
+      try {
+        await handle?.close();
+      } catch (_) {}
+    }
   }
 
   Map<String, String> _headersFor(String url) {

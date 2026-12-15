@@ -29,6 +29,7 @@ class ResolvedMedia {
     this.width = 0,
     this.height = 0,
     this.headers = const {},
+    this.needsConversion = false,
   });
 
   final String title;
@@ -42,6 +43,9 @@ class ResolvedMedia {
   final int width;
   final int height;
   final Map<String, String> headers;
+
+  /// True when [videoUrl] is an HLS playlist that must be remuxed to MP4.
+  final bool needsConversion;
 
   bool get needsMux => videoUrl != null && audioUrl != null;
 }

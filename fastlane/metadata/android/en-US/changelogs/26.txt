@@ -1,0 +1,1 @@
+Pinterest video pins that only offer HLS playlists now download as a proper MP4, with more pin layouts recognised and bare pin ids accepted in Add link.
