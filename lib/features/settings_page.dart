@@ -108,6 +108,15 @@ class SettingsPage extends StatelessWidget {
             value: settings.autoDetectVideos,
             onChanged: settings.setAutoDetectVideos,
           ),
+          SectionSwitch(
+            icon: Icons.block_rounded,
+            title: 'Block ads and pop-ups',
+            subtitle:
+                'Hide ad slots, block ad networks and stop automatic pop-up '
+                'windows in the Browser tab',
+            value: settings.blockAds,
+            onChanged: settings.setBlockAds,
+          ),
           SectionHeader(l.t('settings_library')),
           SectionTile(
             icon: Icons.storage_rounded,

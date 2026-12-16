@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:workmanager/workmanager.dart';
 
 import 'app.dart';
+import 'browser/browser_store.dart';
 import 'core/app_logger.dart';
 import 'data/db.dart';
 import 'data/media_store.dart';
@@ -40,6 +41,8 @@ Future<void> main() async {
   await media.load();
   final queue = QueueStore(db);
   await queue.load();
+  final browser = BrowserStore(db);
+  await browser.load();
 
   final account = RedditAccount();
   await account.load();
@@ -82,6 +85,7 @@ Future<void> main() async {
         ChangeNotifierProvider.value(value: settings),
         ChangeNotifierProvider.value(value: media),
         ChangeNotifierProvider.value(value: queue),
+        ChangeNotifierProvider.value(value: browser),
         ChangeNotifierProvider.value(value: downloads),
         ChangeNotifierProvider.value(value: vault),
         Provider.value(value: tools),
