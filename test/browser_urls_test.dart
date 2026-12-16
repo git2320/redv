@@ -19,7 +19,7 @@ void main() {
     test('falls back to search for words', () {
       expect(
         normalizeAddress('funny cats'),
-        'https://duckduckgo.com/?q=funny%20cats',
+        'https://duckduckgo.com/?q=funny+cats',
       );
     });
 
