@@ -15,7 +15,7 @@ class AppDb {
     final path = p.join(dir.path, 'redv.db');
     final db = await openDatabase(
       path,
-      version: 5,
+      version: 6,
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: _create,
       onUpgrade: _upgrade,
@@ -76,6 +76,7 @@ class AppDb {
 
     await _createXHistory(db);
     await _createPinterestHistory(db);
+    await _createBrowser(db);
   }
 
   Future<void> _upgrade(Database db, int oldVersion, int newVersion) async {
@@ -99,6 +100,9 @@ class AppDb {
         'DELETE FROM pinterest_seen WHERE pinId NOT IN '
         '(SELECT DISTINCT pinId FROM pinterest_history)',
       );
+    }
+    if (oldVersion < 6) {
+      await _createBrowser(db);
     }
   }
 
@@ -163,6 +167,30 @@ class AppDb {
         created INTEGER NOT NULL
       )
     ''');
+  }
+
+  Future<void> _createBrowser(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS browser_bookmarks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        url TEXT NOT NULL UNIQUE,
+        title TEXT NOT NULL DEFAULT '',
+        created INTEGER NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS browser_history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        url TEXT NOT NULL UNIQUE,
+        title TEXT NOT NULL DEFAULT '',
+        visited INTEGER NOT NULL,
+        visits INTEGER NOT NULL DEFAULT 1
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_browser_history_visited '
+      'ON browser_history(visited DESC)',
+    );
   }
 
   Future<void> close() async {

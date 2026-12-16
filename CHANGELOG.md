@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.12.0
+
+### Browser
+
+- **Tabs.** Open up to 8 tabs with the new tab button, switch between them
+  from the tab sheet, and close them without losing the others. Each tab keeps
+  its own page, history, desktop-site setting and media findings.
+- **Bookmarks and history.** The star in the address bar saves or removes the
+  current page. Bookmarks and recent history are listed on the start page and
+  in **Bookmarks & history**, where they can be searched, reopened or deleted.
+  History records SPA page changes (X, Reddit, YouTube) too, and repeated
+  visits collapse into one row.
+- **Ad and pop-up blocking** (on by default). Common ad containers are hidden,
+  top-level navigations to ad networks are blocked and automatic pop-up
+  windows are stopped. Switch it off in Settings → Browser or the overflow
+  menu.
+- **Direct media links.** Tapping a link that points straight at a video or
+  audio file queues it with the page as its referer instead of opening a
+  blank WebView page.
+- The overflow menu now offers New tab, Tabs, Bookmarks, History, Share link,
+  Clear browsing data and the ad-block toggle, and **Clear browsing data**
+  wipes history, cache and local storage while keeping your Reddit, X and
+  Pinterest logins.
+
 ## 1.11.0
 
 ### Browser

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
@@ -16,6 +17,9 @@ import '../reddit/reddit_account.dart';
 import '../services/download_service.dart';
 import '../x/x_account.dart';
 import '../x/x_cookies.dart';
+import 'browser_library_page.dart';
+import 'browser_store.dart';
+import 'browser_urls.dart';
 import 'media_link.dart';
 import 'ytdlp_info.dart';
 import 'ytdlp_link.dart';
@@ -27,6 +31,7 @@ import 'ytdlp_service.dart';
 /// Pinterest login screens, so the accounts connected in redv are already
 /// signed in here. Every page is scanned for media, and yt-dlp is asked about
 /// pages that carry video, so one sheet offers everything that can be saved.
+/// Tabs, bookmarks, history and an ad/pop-up blocker make it a daily browser.
 class BrowserPage extends StatefulWidget {
   const BrowserPage({super.key});
 
@@ -34,93 +39,55 @@ class BrowserPage extends StatefulWidget {
   State<BrowserPage> createState() => _BrowserPageState();
 }
 
+/// One open tab. Each tab owns its WebView, URL, media findings and timers, so
+/// switching tabs never mixes their pages or probes.
+class _BrowserTab {
+  _BrowserTab({required this.id});
+
+  final int id;
+  late final WebViewController controller;
+  bool canGoBack = false;
+  bool canGoForward = false;
+  bool loading = false;
+  bool desktop = false;
+  int progress = 0;
+  String url = '';
+  String title = '';
+  String? pageError;
+  final Map<String, String> media = {};
+  YtdlpInfo? info;
+  bool probing = false;
+  String? probeError;
+  Timer? probeTimer;
+  bool closed = false;
+}
+
+/// A tab close request coming back from the tab switcher sheet.
+class _CloseTabRequest {
+  const _CloseTabRequest(this.tab);
+  final _BrowserTab tab;
+}
+
 class _BrowserPageState extends State<BrowserPage> {
   static const _desktopUserAgent =
       'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 '
       '(KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36';
+  static const int _maxTabs = 8;
 
-  late final WebViewController _controller;
-  final _address = TextEditingController();
-  final _addressFocus = FocusNode();
+  final TextEditingController _address = TextEditingController();
+  final FocusNode _addressFocus = FocusNode();
 
-  bool _canGoBack = false;
-  bool _canGoForward = false;
-  bool _loading = false;
-  bool _desktop = false;
-  int _progress = 0;
-  String _url = '';
-  String _title = '';
-  String? _pageError;
-
-  final Map<String, String> _media = {};
-  YtdlpInfo? _info;
-  bool _probing = false;
-  String? _probeError;
-  Timer? _probeTimer;
+  final List<_BrowserTab> _tabs = [];
+  int _active = 0;
+  int _nextTabId = 0;
   bool _restoredSessions = false;
+
+  _BrowserTab get _tab => _tabs[_active];
 
   @override
   void initState() {
     super.initState();
-    _controller = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setUserAgent(AppConfig.userAgent)
-      ..addJavaScriptChannel(
-        'RedvMedia',
-        onMessageReceived: _onMediaMessage,
-      )
-      ..setNavigationDelegate(
-        NavigationDelegate(
-          onProgress: (value) {
-            if (!mounted) return;
-            setState(() {
-              _progress = value;
-              _loading = value > 0 && value < 100;
-            });
-          },
-          onPageStarted: (url) {
-            if (!mounted) return;
-            _probeTimer?.cancel();
-            setState(() {
-              _url = url.startsWith('http') ? url : '';
-              _title = '';
-              _pageError = null;
-              _info = null;
-              _probeError = null;
-              _media.clear();
-            });
-            if (url.startsWith('http')) _setAddress(url);
-          },
-          onPageFinished: (url) async {
-            if (!mounted) return;
-            await _refreshNavigation();
-            if (!url.startsWith('http')) return;
-            try {
-              final title = await _controller.getTitle();
-              if (mounted && title != null && title.trim().isNotEmpty) {
-                setState(() => _title = title.trim());
-              }
-            } catch (_) {}
-            await _injectScanner();
-            _scheduleProbe(url);
-          },
-          onUrlChange: (change) {
-            final url = change.url;
-            if (url == null || !url.startsWith('http')) return;
-            if (url == _url) return;
-            setState(() => _url = url);
-            _setAddress(url);
-            _scheduleProbe(url);
-          },
-          onNavigationRequest: _onNavigationRequest,
-          onWebResourceError: (error) {
-            if (error.isForMainFrame != true) return;
-            if (!mounted) return;
-            setState(() => _pageError = error.description);
-          },
-        ),
-      );
-
+    _tabs.add(_createTab());
     _address.addListener(() {
       if (mounted) setState(() {});
     });
@@ -129,26 +96,100 @@ class _BrowserPageState extends State<BrowserPage> {
 
   @override
   void dispose() {
-    _probeTimer?.cancel();
+    for (final tab in _tabs) {
+      tab.probeTimer?.cancel();
+      tab.closed = true;
+    }
     _address.dispose();
     _addressFocus.dispose();
     super.dispose();
   }
 
-  String get _userAgent =>
-      _desktop ? _desktopUserAgent : AppConfig.userAgent;
+  String _userAgentFor(_BrowserTab tab) =>
+      tab.desktop ? _desktopUserAgent : AppConfig.userAgent;
 
-  void _goHome() {
-    _probeTimer?.cancel();
-    setState(() {
-      _url = '';
-      _title = '';
-      _media.clear();
-      _info = null;
-      _probeError = null;
-      _pageError = null;
-      _address.clear();
-    });
+  _BrowserTab _createTab() {
+    final tab = _BrowserTab(id: _nextTabId++);
+    tab.controller = _buildController(tab);
+    return tab;
+  }
+
+  WebViewController _buildController(_BrowserTab tab) {
+    return WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setUserAgent(_userAgentFor(tab))
+      ..addJavaScriptChannel(
+        'RedvMedia',
+        onMessageReceived: (message) => _onMediaMessage(tab, message),
+      )
+      ..setNavigationDelegate(
+        NavigationDelegate(
+          onProgress: (value) {
+            if (!mounted || tab.closed) return;
+            setState(() {
+              tab.progress = value;
+              tab.loading = value > 0 && value < 100;
+            });
+          },
+          onPageStarted: (url) {
+            if (tab.closed) return;
+            tab.probeTimer?.cancel();
+            tab.url = url.startsWith('http') ? url : '';
+            tab.title = '';
+            tab.pageError = null;
+            tab.info = null;
+            tab.probeError = null;
+            tab.media.clear();
+            if (mounted) setState(() {});
+            if (identical(tab, _tab) && url.startsWith('http')) {
+              _setAddress(url);
+            }
+          },
+          onPageFinished: (url) async {
+            if (!mounted) return;
+            await _refreshNavigation(tab);
+            if (!mounted || tab.closed) return;
+            if (!url.startsWith('http')) return;
+            try {
+              final title = await tab.controller.getTitle();
+              if (title != null && title.trim().isNotEmpty) {
+                tab.title = title.trim();
+                if (mounted) setState(() {});
+              }
+            } catch (_) {}
+            if (!mounted || tab.closed) return;
+            await _injectScanner(tab);
+            if (!mounted || tab.closed) return;
+            _scheduleProbe(tab, url);
+            if (tab.url.isEmpty) tab.url = url;
+            if (url == tab.url) {
+              unawaited(context.read<BrowserStore>().visit(url, tab.title));
+            }
+          },
+          onUrlChange: (change) {
+            if (tab.closed) return;
+            final url = change.url;
+            if (url == null || !url.startsWith('http')) return;
+            if (url == tab.url) return;
+            tab.url = url;
+            if (mounted) setState(() {});
+            if (identical(tab, _tab)) _setAddress(url);
+            _scheduleProbe(tab, url);
+            if (mounted) {
+              // SPA navigations (X, YouTube, Reddit) change the URL without a
+              // page load, so record them too. The title arrives later; keep
+              // it empty here so it does not overwrite a known page title.
+              unawaited(context.read<BrowserStore>().visit(url, ''));
+            }
+          },
+          onNavigationRequest: (request) => _onNavigationRequest(tab, request),
+          onWebResourceError: (error) {
+            if (tab.closed || error.isForMainFrame != true) return;
+            tab.pageError = error.description;
+            if (mounted) setState(() {});
+          },
+        ),
+      );
   }
 
   /// Applies the jars saved by the login screens, so the browser starts signed
@@ -196,29 +237,41 @@ class _BrowserPageState extends State<BrowserPage> {
     }
   }
 
-  Future<void> _refreshNavigation() async {
+  Future<void> _refreshNavigation(_BrowserTab tab) async {
+    if (tab.closed) return;
     try {
-      final back = await _controller.canGoBack();
-      final forward = await _controller.canGoForward();
-      if (!mounted) return;
+      final back = await tab.controller.canGoBack();
+      final forward = await tab.controller.canGoForward();
+      if (!mounted || tab.closed) return;
       setState(() {
-        _canGoBack = back;
-        _canGoForward = forward;
+        tab.canGoBack = back;
+        tab.canGoForward = forward;
       });
     } catch (_) {}
   }
 
-  void _setAddress(String url) {
-    if (_addressFocus.hasFocus) return;
+  void _setAddress(String url, {bool force = false}) {
+    if (!force && _addressFocus.hasFocus) return;
     if (_address.text == url) return;
     _address.text = url;
   }
 
   Future<NavigationDecision> _onNavigationRequest(
+    _BrowserTab tab,
     NavigationRequest request,
   ) async {
+    if (!mounted) return NavigationDecision.navigate;
+    if (tab.closed) return NavigationDecision.prevent;
     final url = request.url;
     if (url.startsWith('http') || url.startsWith('about:')) {
+      final settings = context.read<Settings>();
+      if (settings.blockAds && isAdUrl(url)) {
+        return NavigationDecision.prevent;
+      }
+      if (request.isMainFrame && isDirectMediaUrl(url)) {
+        await _queueDirectMedia(tab, url);
+        return NavigationDecision.prevent;
+      }
       return NavigationDecision.navigate;
     }
     try {
@@ -230,34 +283,58 @@ class _BrowserPageState extends State<BrowserPage> {
     return NavigationDecision.prevent;
   }
 
-  Future<void> _submitAddress() async {
-    var text = _address.text.trim();
-    if (text.isEmpty) return;
-    if (text.startsWith('http')) {
-      // Already a full link.
-    } else if (RegExp(r'^[\w-]+(\.[\w-]+)+([/?#].*)?$').hasMatch(text)) {
-      text = 'https://$text';
-    } else {
-      text = 'https://duckduckgo.com/?q=${Uri.encodeQueryComponent(text)}';
+  /// A link that points straight at a media file is sent to the queue with
+  /// the page as its referer, instead of opening a blank page in the WebView.
+  Future<void> _queueDirectMedia(_BrowserTab tab, String url) async {
+    final link = MediaLink(
+      url: url,
+      kind: mediaKindOf(url),
+      referer: tab.url.isEmpty ? null : tab.url,
+      title: tab.title.trim().isEmpty
+          ? (Uri.tryParse(url)?.host ?? 'Web media')
+          : tab.title.trim(),
+    );
+    final added = await context.read<DownloadService>().enqueue(
+          link.encode(),
+          title: link.title,
+        );
+    if (!mounted) return;
+    if (identical(tab, _tab)) {
+      showSnack(
+        context,
+        added == 0
+            ? 'This media link is already saved or queued.'
+            : 'Media link added to queue',
+      );
     }
+  }
+
+  Future<void> _submitAddress() async {
+    final target = normalizeAddress(_address.text);
+    if (target.isEmpty) return;
     _addressFocus.unfocus();
     await _restoreSessions();
-    await _controller.loadRequest(Uri.parse(text));
+    await _tab.controller.loadRequest(Uri.parse(target));
   }
 
   Future<void> _openUrl(String url) async {
     _addressFocus.unfocus();
     await _restoreSessions();
-    await _controller.loadRequest(Uri.parse(url));
+    await _tab.controller.loadRequest(Uri.parse(url));
   }
 
-  Future<void> _injectScanner() async {
+  Future<void> _injectScanner(_BrowserTab tab) async {
     try {
-      await _controller.runJavaScript(_scannerJs);
+      await tab.controller.runJavaScript(_scannerJs);
+    } catch (_) {}
+    if (!mounted || tab.closed) return;
+    if (!context.read<Settings>().blockAds) return;
+    try {
+      await tab.controller.runJavaScript(_blockerJs);
     } catch (_) {}
   }
 
-  void _onMediaMessage(JavaScriptMessage message) {
+  void _onMediaMessage(_BrowserTab tab, JavaScriptMessage message) {
     try {
       final decoded = jsonDecode(message.message);
       if (decoded is! List) return;
@@ -269,27 +346,28 @@ class _BrowserPageState extends State<BrowserPage> {
         if (url is! String || !url.startsWith('http')) continue;
         if (url.length > 2048) continue;
         final value = kind is String && kind.isNotEmpty ? kind : 'video';
-        if (_media[url] == value) continue;
-        if (_media.length >= 80) break;
-        _media[url] = value;
+        if (tab.media[url] == value) continue;
+        if (tab.media.length >= 80) break;
+        tab.media[url] = value;
         changed = true;
       }
       if (changed && mounted) setState(() {});
     } catch (_) {}
   }
 
-  bool get _hasVideoMedia =>
-      _media.values.any((kind) => kind == 'video' || kind == 'audio');
-
-  void _scheduleProbe(String url) {
+  void _scheduleProbe(_BrowserTab tab, String url) {
     if (!url.startsWith('http')) return;
-    _probeTimer?.cancel();
+    tab.probeTimer?.cancel();
+    if (!mounted) return;
     final settings = context.read<Settings>();
     if (!settings.autoDetectVideos) return;
-    _probeTimer = Timer(const Duration(milliseconds: 1600), () {
-      if (!mounted || _url != url) return;
-      if (!_looksLikeVideoPage(url) && !_hasVideoMedia) return;
-      unawaited(_probe(url: url, silent: true));
+    tab.probeTimer = Timer(const Duration(milliseconds: 1600), () {
+      if (!mounted || tab.closed) return;
+      if (tab.url != url) return;
+      final hasMedia = tab.media.values
+          .any((kind) => kind == 'video' || kind == 'audio');
+      if (!_looksLikeVideoPage(url) && !hasMedia) return;
+      unawaited(_probe(tab: tab, url: url, silent: true));
     });
   }
 
@@ -335,35 +413,40 @@ class _BrowserPageState extends State<BrowserPage> {
     return videoSites.any((site) => host == site || host.endsWith('.$site'));
   }
 
-  Future<void> _probe({String? url, bool silent = false}) async {
-    final target = url ?? _url;
+  Future<void> _probe({_BrowserTab? tab, String? url, bool silent = false}) async {
+    final owner = tab ?? _tab;
+    final target = url ?? owner.url;
     if (!target.startsWith('http')) {
       if (!silent) showSnack(context, 'Open a web page first.');
       return;
     }
-    if (_probing) return;
+    if (owner.probing) return;
     setState(() {
-      _probing = true;
-      _probeError = null;
+      owner.probing = true;
+      owner.probeError = null;
     });
     try {
       final info =
           await YtdlpService.instance.probe(target, refresh: !silent);
-      if (!mounted || _url != target) return;
-      setState(() => _info = info);
+      if (!mounted || owner.closed || owner.url != target) return;
+      setState(() => owner.info = info);
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || owner.closed) return;
       final message = e is YtdlpException ? e.message : '$e';
-      setState(() => _probeError = message);
+      setState(() => owner.probeError = message);
       if (!silent) showSnack(context, message);
     } finally {
-      if (mounted) setState(() => _probing = false);
+      if (mounted && !owner.closed) setState(() => owner.probing = false);
     }
   }
 
-  Future<void> _downloadYtdlp(YtdlpInfo info, YtdlpChoice choice) async {
+  Future<void> _downloadYtdlp(
+    _BrowserTab tab,
+    YtdlpInfo info,
+    YtdlpChoice choice,
+  ) async {
     final link = YtdlpLink(
-      pageUrl: info.pageUrl.isEmpty ? _url : info.pageUrl,
+      pageUrl: info.pageUrl.isEmpty ? tab.url : info.pageUrl,
       formatId: choice.formatId,
       title: info.title,
     );
@@ -382,12 +465,16 @@ class _BrowserPageState extends State<BrowserPage> {
     );
   }
 
-  Future<void> _downloadMedia(String url, String kind) async {
+  Future<void> _downloadMedia(
+    _BrowserTab tab,
+    String url,
+    String kind,
+  ) async {
     final link = MediaLink(
       url: url,
       kind: kind,
-      referer: _url,
-      title: _title.isEmpty ? _hostOf(_url) : _title,
+      referer: tab.url,
+      title: tab.title.isEmpty ? _hostOf(tab.url) : tab.title,
     );
     final added = await context.read<DownloadService>().enqueue(
           link.encode(),
@@ -401,18 +488,19 @@ class _BrowserPageState extends State<BrowserPage> {
   }
 
   Future<void> _openMediaSheet() async {
-    final url = _url;
+    final tab = _tab;
+    final url = tab.url;
     // Give the page one last scan so media added by a player that just started
     // shows up in the sheet.
     try {
-      await _controller.runJavaScript(
+      await tab.controller.runJavaScript(
         'window.__redvRescan && window.__redvRescan();',
       );
       await Future<void>.delayed(const Duration(milliseconds: 250));
     } catch (_) {}
     if (!mounted) return;
-    if (url.startsWith('http') && _info == null && !_probing) {
-      unawaited(_probe(url: url, silent: true));
+    if (url.startsWith('http') && tab.info == null && !tab.probing) {
+      unawaited(_probe(tab: tab, url: url, silent: true));
     }
     await showModalBottomSheet<void>(
       context: context,
@@ -420,32 +508,253 @@ class _BrowserPageState extends State<BrowserPage> {
       showDragHandle: true,
       builder: (_) => _MediaSheet(
         pageUrl: url,
-        pageTitle: _title,
-        media: Map.of(_media),
-        info: _info,
-        probeError: _probeError,
+        pageTitle: tab.title,
+        media: Map.of(tab.media),
+        info: tab.info,
+        probeError: tab.probeError,
         onInfo: (info) {
-          if (mounted) setState(() => _info = info);
+          if (mounted) setState(() => tab.info = info);
         },
-        onDownloadYtdlp: _downloadYtdlp,
-        onDownloadMedia: _downloadMedia,
+        onDownloadYtdlp: (info, choice) => _downloadYtdlp(tab, info, choice),
+        onDownloadMedia: (url, kind) => _downloadMedia(tab, url, kind),
       ),
     );
   }
 
   Future<void> _toggleDesktop() async {
-    setState(() => _desktop = !_desktop);
-    await _controller.setUserAgent(_userAgent);
-    await _controller.reload();
+    final tab = _tab;
+    setState(() => tab.desktop = !tab.desktop);
+    await tab.controller.setUserAgent(_userAgentFor(tab));
+    await tab.controller.reload();
+  }
+
+  Future<void> _toggleBookmark() async {
+    final tab = _tab;
+    if (!tab.url.startsWith('http')) return;
+    final title = tab.title.trim().isEmpty ? _hostOf(tab.url) : tab.title.trim();
+    final added = await context.read<BrowserStore>().toggleBookmark(
+          tab.url,
+          title,
+        );
+    if (!mounted) return;
+    showSnack(context, added ? 'Bookmark saved' : 'Bookmark removed');
+  }
+
+  Future<void> _openLibrary({int initialIndex = 0}) async {
+    final url = await pushPage<String>(
+      context,
+      BrowserLibraryPage(initialIndex: initialIndex),
+    );
+    if (!mounted || url == null || url.isEmpty) return;
+    await _openUrl(url);
+  }
+
+  Future<void> _toggleBlockAds() async {
+    final settings = context.read<Settings>();
+    await settings.setBlockAds(!settings.blockAds);
+    if (!mounted) return;
+    showSnack(
+      context,
+      settings.blockAds
+          ? 'Ad and pop-up blocking on'
+          : 'Ad and pop-up blocking off',
+    );
+  }
+
+  Future<void> _clearBrowsingData() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Clear browsing data?'),
+        content: const Text(
+          'This clears the browsing history, page cache and local storage of '
+          'the Browser tab. Bookmarks and your Reddit, X and Pinterest logins '
+          'stay.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Clear'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await context.read<BrowserStore>().clearHistory();
+    for (final tab in List.of(_tabs)) {
+      try {
+        await tab.controller.clearCache();
+      } catch (_) {}
+      try {
+        await tab.controller.clearLocalStorage();
+      } catch (_) {}
+    }
+    if (mounted) {
+      showSnack(context, 'Browsing data cleared. Logins are kept.');
+    }
+  }
+
+  Future<void> _addTab({String? url}) async {
+    if (_tabs.length >= _maxTabs) {
+      showSnack(
+        context,
+        'Close a tab first (up to $_maxTabs open at once).',
+      );
+      return;
+    }
+    final tab = _createTab();
+    setState(() {
+      _tabs.add(tab);
+      _active = _tabs.length - 1;
+    });
+    _address.clear();
+    if (url != null && url.isNotEmpty) {
+      await _restoreSessions();
+      try {
+        await tab.controller.loadRequest(Uri.parse(url));
+      } catch (_) {}
+    }
+  }
+
+  void _selectTab(int index) {
+    if (index < 0 || index >= _tabs.length || index == _active) return;
+    _addressFocus.unfocus();
+    setState(() => _active = index);
+    _setAddress(_tab.url, force: true);
+  }
+
+  void _closeTab(_BrowserTab tab) {
+    final index = _tabs.indexOf(tab);
+    if (index < 0) return;
+    tab.closed = true;
+    tab.probeTimer?.cancel();
+    if (_tabs.length == 1) {
+      final fresh = _createTab();
+      setState(() {
+        _tabs[0] = fresh;
+        _active = 0;
+      });
+      _setAddress('', force: true);
+      return;
+    }
+    final wasActive = identical(tab, _tab);
+    setState(() {
+      _tabs.removeAt(index);
+      if (wasActive) {
+        _active = index >= _tabs.length ? _tabs.length - 1 : index;
+      } else if (index < _active) {
+        _active -= 1;
+      }
+    });
+    if (wasActive) {
+      _setAddress(_tab.url, force: true);
+    }
+  }
+
+  Future<void> _showTabs() async {
+    final result = await showModalBottomSheet<Object>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        final theme = Theme.of(sheetContext);
+        return SafeArea(
+          child: SizedBox(
+            height: MediaQuery.of(sheetContext).size.height * 0.6,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 16, 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Tabs (${_tabs.length}/$_maxTabs)',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      FilledButton.tonalIcon(
+                        onPressed: () => Navigator.of(sheetContext).pop('new'),
+                        icon: const Icon(Icons.add_rounded, size: 18),
+                        label: const Text('New tab'),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: ListView.builder(
+                    itemCount: _tabs.length,
+                    itemBuilder: (context, index) {
+                      final tab = _tabs[index];
+                      final active = index == _active;
+                      final title = tab.title.trim().isEmpty
+                          ? (tab.url.isEmpty ? 'Start page' : _hostOf(tab.url))
+                          : tab.title.trim();
+                      return ListTile(
+                        selected: active,
+                        leading: Icon(
+                          active
+                              ? Icons.radio_button_checked_rounded
+                              : Icons.radio_button_unchecked_rounded,
+                        ),
+                        title: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Text(
+                          tab.url.isEmpty ? 'New tab' : prettyUrl(tab.url),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        onTap: () => Navigator.of(sheetContext).pop(index),
+                        trailing: IconButton(
+                          tooltip: 'Close tab',
+                          onPressed: _tabs.length == 1
+                              ? null
+                              : () => Navigator.of(sheetContext)
+                                  .pop(_CloseTabRequest(tab)),
+                          icon: const Icon(Icons.close_rounded),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (!mounted || result == null) return;
+    if (result == 'new') {
+      await _addTab();
+    } else if (result is int) {
+      _selectTab(result);
+    } else if (result is _CloseTabRequest) {
+      _closeTab(result.tab);
+    }
   }
 
   Future<void> _openMenu(String value) async {
     switch (value) {
-      case 'scan':
-        await _probe();
+      case 'newtab':
+        await _addTab();
         return;
-      case 'media':
-        await _openMediaSheet();
+      case 'tabs':
+        await _showTabs();
+        return;
+      case 'bookmarks':
+        await _openLibrary(initialIndex: 0);
+        return;
+      case 'history':
+        await _openLibrary(initialIndex: 1);
         return;
       case 'desktop':
         await _toggleDesktop();
@@ -454,21 +763,31 @@ class _BrowserPageState extends State<BrowserPage> {
         final settings = context.read<Settings>();
         await settings.setAutoDetectVideos(!settings.autoDetectVideos);
         return;
+      case 'blockads':
+        await _toggleBlockAds();
+        return;
       case 'external':
-        final uri = Uri.tryParse(_url);
-        if (uri != null && _url.isNotEmpty) {
+        final uri = Uri.tryParse(_tab.url);
+        if (uri != null && _tab.url.isNotEmpty) {
           await launchUrl(uri, mode: LaunchMode.externalApplication);
         }
         return;
+      case 'share':
+        if (_tab.url.isNotEmpty) {
+          await SharePlus.instance.share(
+            ShareParams(text: _tab.url),
+          );
+        }
+        return;
       case 'copy':
-        if (_url.isNotEmpty) {
-          await Clipboard.setData(ClipboardData(text: _url));
+        if (_tab.url.isNotEmpty) {
+          await Clipboard.setData(ClipboardData(text: _tab.url));
           if (mounted) showSnack(context, 'Link copied');
         }
         return;
       case 'queue':
-        if (_url.isEmpty) return;
-        final added = await context.read<DownloadService>().enqueue(_url);
+        if (_tab.url.isEmpty) return;
+        final added = await context.read<DownloadService>().enqueue(_tab.url);
         if (!mounted) return;
         showSnack(
           context,
@@ -476,6 +795,9 @@ class _BrowserPageState extends State<BrowserPage> {
               ? 'This page is already saved or queued.'
               : 'Added this page to the queue',
         );
+        return;
+      case 'clear':
+        await _clearBrowsingData();
         return;
       case 'update':
         if (!mounted) return;
@@ -493,20 +815,42 @@ class _BrowserPageState extends State<BrowserPage> {
 
   static String _hostOf(String url) => Uri.tryParse(url)?.host ?? '';
 
-  int get _videoCount {
-    final mediaVideos = _media.values
+  int _videoCount(_BrowserTab tab) {
+    final mediaVideos = tab.media.values
         .where((kind) => kind == 'video' || kind == 'audio')
         .length;
     final ytdlpVideos =
-        _info?.choices().where((c) => c.kind == 'video').length ?? 0;
+        tab.info?.choices().where((c) => c.kind == 'video').length ?? 0;
     return mediaVideos + ytdlpVideos;
+  }
+
+  void _goHome() {
+    final tab = _tab;
+    tab.probeTimer?.cancel();
+    setState(() {
+      tab.url = '';
+      tab.title = '';
+      tab.media.clear();
+      tab.info = null;
+      tab.probeError = null;
+      tab.pageError = null;
+      tab.canGoBack = false;
+      tab.canGoForward = false;
+      tab.loading = false;
+    });
+    _address.clear();
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final settings = context.watch<Settings>();
-    final showStart = _url.isEmpty;
+    final store = context.watch<BrowserStore>();
+    final tab = _tab;
+    final showStart = tab.url.isEmpty;
+    final bookmarked =
+        tab.url.startsWith('http') && store.isBookmarked(tab.url);
+
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 4,
@@ -514,12 +858,14 @@ class _BrowserPageState extends State<BrowserPage> {
           children: [
             IconButton(
               tooltip: 'Back',
-              onPressed: _canGoBack ? () => _controller.goBack() : null,
+              onPressed:
+                  tab.canGoBack ? () => tab.controller.goBack() : null,
               icon: const Icon(Icons.arrow_back_rounded),
             ),
             IconButton(
               tooltip: 'Forward',
-              onPressed: _canGoForward ? () => _controller.goForward() : null,
+              onPressed:
+                  tab.canGoForward ? () => tab.controller.goForward() : null,
               icon: const Icon(Icons.arrow_forward_rounded),
             ),
             Expanded(
@@ -533,12 +879,36 @@ class _BrowserPageState extends State<BrowserPage> {
                   hintText: 'Search or enter address',
                   isDense: true,
                   prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                  suffixIcon: _address.text.isEmpty
-                      ? null
-                      : IconButton(
+                  suffixIconConstraints:
+                      const BoxConstraints(minHeight: 36),
+                  suffixIcon: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_address.text.isNotEmpty)
+                        IconButton(
+                          tooltip: 'Clear address',
+                          visualDensity: VisualDensity.compact,
                           icon: const Icon(Icons.close_rounded, size: 18),
                           onPressed: _address.clear,
                         ),
+                      IconButton(
+                        tooltip: bookmarked
+                            ? 'Remove bookmark'
+                            : 'Bookmark this page',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: tab.url.startsWith('http')
+                            ? _toggleBookmark
+                            : null,
+                        icon: Icon(
+                          bookmarked
+                              ? Icons.bookmark_rounded
+                              : Icons.bookmark_border_rounded,
+                          size: 20,
+                          color: bookmarked ? theme.colorScheme.primary : null,
+                        ),
+                      ),
+                    ],
+                  ),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(24),
                     borderSide: BorderSide.none,
@@ -551,19 +921,27 @@ class _BrowserPageState extends State<BrowserPage> {
             ),
             IconButton(
               tooltip: 'Reload',
-              onPressed: () => _controller.reload(),
+              onPressed: () => tab.controller.reload(),
               icon: const Icon(Icons.refresh_rounded),
             ),
             PopupMenuButton<String>(
               onSelected: _openMenu,
               itemBuilder: (context) => [
                 const PopupMenuItem(
-                  value: 'scan',
-                  child: Text('Scan with yt-dlp'),
+                  value: 'newtab',
+                  child: Text('New tab'),
+                ),
+                PopupMenuItem(
+                  value: 'tabs',
+                  child: Text('Tabs (${_tabs.length})'),
                 ),
                 const PopupMenuItem(
-                  value: 'media',
-                  child: Text('Media on this page'),
+                  value: 'bookmarks',
+                  child: Text('Bookmarks'),
+                ),
+                const PopupMenuItem(
+                  value: 'history',
+                  child: Text('Browsing history'),
                 ),
                 const PopupMenuItem(
                   value: 'queue',
@@ -571,12 +949,21 @@ class _BrowserPageState extends State<BrowserPage> {
                 ),
                 PopupMenuItem(
                   value: 'desktop',
-                  child: Text(_desktop ? 'Mobile site' : 'Desktop site'),
+                  child: Text(tab.desktop ? 'Mobile site' : 'Desktop site'),
                 ),
                 CheckedPopupMenuItem(
                   value: 'auto',
                   checked: settings.autoDetectVideos,
                   child: const Text('Auto-detect videos'),
+                ),
+                CheckedPopupMenuItem(
+                  value: 'blockads',
+                  checked: settings.blockAds,
+                  child: const Text('Block ads & pop-ups'),
+                ),
+                const PopupMenuItem(
+                  value: 'share',
+                  child: Text('Share link'),
                 ),
                 const PopupMenuItem(
                   value: 'copy',
@@ -585,6 +972,10 @@ class _BrowserPageState extends State<BrowserPage> {
                 const PopupMenuItem(
                   value: 'external',
                   child: Text('Open in external browser'),
+                ),
+                const PopupMenuItem(
+                  value: 'clear',
+                  child: Text('Clear browsing data'),
                 ),
                 const PopupMenuItem(
                   value: 'update',
@@ -596,9 +987,9 @@ class _BrowserPageState extends State<BrowserPage> {
         ),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(3),
-          child: _loading
+          child: tab.loading
               ? LinearProgressIndicator(
-                  value: _progress <= 0 ? null : _progress / 100,
+                  value: tab.progress <= 0 ? null : tab.progress / 100,
                   minHeight: 2,
                 )
               : const SizedBox(height: 2),
@@ -606,50 +997,68 @@ class _BrowserPageState extends State<BrowserPage> {
       ),
       body: Column(
         children: [
-          if (showStart)
-            Expanded(
-              child: _StartPanel(
-                onOpen: _openUrl,
-                onSearch: (query) {
-                  _address.text = query;
-                  _submitAddress();
-                },
-              ),
-            )
-          else
-            Expanded(
-              child: Stack(
-                children: [
-                  WebViewWidget(controller: _controller),
-                  if (_pageError != null)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      child: Material(
-                        color: theme.colorScheme.errorContainer,
-                        child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Text(
-                            _pageError!,
-                            style: TextStyle(
-                              color: theme.colorScheme.onErrorContainer,
-                              fontSize: 12,
+          Expanded(
+            child: Stack(
+              children: [
+                IndexedStack(
+                  index: _active,
+                  children: [
+                    for (final item in _tabs)
+                      item.url.isEmpty
+                          ? SizedBox.expand(key: ValueKey('tab-${item.id}'))
+                          : WebViewWidget(
+                              key: ValueKey('tab-${item.id}'),
+                              controller: item.controller,
                             ),
+                  ],
+                ),
+                if (showStart)
+                  Positioned.fill(
+                    child: ColoredBox(
+                      color: theme.colorScheme.surface,
+                      child: _StartPanel(
+                        onOpen: _openUrl,
+                        onSearch: (query) {
+                          _address.text = query;
+                          _submitAddress();
+                        },
+                        bookmarks: store.bookmarks,
+                        history: store.history,
+                        onOpenLibrary: _openLibrary,
+                      ),
+                    ),
+                  ),
+                if (!showStart && tab.pageError != null)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: Material(
+                      color: theme.colorScheme.errorContainer,
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Text(
+                          tab.pageError!,
+                          style: TextStyle(
+                            color: theme.colorScheme.onErrorContainer,
+                            fontSize: 12,
                           ),
                         ),
                       ),
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
+          ),
           _BrowserBar(
-            url: _url,
-            videoCount: _videoCount,
-            probing: _probing,
+            url: tab.url,
+            videoCount: _videoCount(tab),
+            probing: tab.probing,
+            tabCount: _tabs.length,
             onOpenMedia: _openMediaSheet,
             onScan: _probe,
             onHome: _goHome,
+            onTabs: _showTabs,
           ),
         ],
       ),
@@ -662,17 +1071,21 @@ class _BrowserBar extends StatelessWidget {
     required this.url,
     required this.videoCount,
     required this.probing,
+    required this.tabCount,
     required this.onOpenMedia,
     required this.onScan,
     required this.onHome,
+    required this.onTabs,
   });
 
   final String url;
   final int videoCount;
   final bool probing;
+  final int tabCount;
   final VoidCallback onOpenMedia;
   final Future<void> Function() onScan;
   final VoidCallback onHome;
+  final VoidCallback onTabs;
 
   @override
   Widget build(BuildContext context) {
@@ -681,7 +1094,7 @@ class _BrowserBar extends StatelessWidget {
     return SafeArea(
       top: false,
       child: Container(
-        padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+        padding: const EdgeInsets.fromLTRB(4, 8, 8, 8),
         decoration: BoxDecoration(
           color: theme.colorScheme.surface,
           border: Border(
@@ -692,8 +1105,19 @@ class _BrowserBar extends StatelessWidget {
           children: [
             IconButton(
               tooltip: 'Start page',
+              visualDensity: VisualDensity.compact,
               onPressed: onHome,
               icon: const Icon(Icons.home_outlined),
+            ),
+            IconButton(
+              tooltip: 'Tabs',
+              visualDensity: VisualDensity.compact,
+              onPressed: onTabs,
+              icon: Badge(
+                isLabelVisible: tabCount > 1,
+                label: Text('$tabCount'),
+                child: const Icon(Icons.tab_rounded),
+              ),
             ),
             Expanded(
               child: Column(
@@ -728,6 +1152,7 @@ class _BrowserBar extends StatelessWidget {
             ),
             IconButton(
               tooltip: 'Scan with yt-dlp',
+              visualDensity: VisualDensity.compact,
               onPressed: probing ? null : onScan,
               icon: probing
                   ? const SizedBox(
@@ -755,10 +1180,19 @@ class _BrowserBar extends StatelessWidget {
 }
 
 class _StartPanel extends StatelessWidget {
-  const _StartPanel({required this.onOpen, required this.onSearch});
+  const _StartPanel({
+    required this.onOpen,
+    required this.onSearch,
+    required this.bookmarks,
+    required this.history,
+    required this.onOpenLibrary,
+  });
 
   final Future<void> Function(String url) onOpen;
   final void Function(String query) onSearch;
+  final List<BrowserBookmark> bookmarks;
+  final List<BrowserVisit> history;
+  final Future<void> Function({int initialIndex}) onOpenLibrary;
 
   @override
   Widget build(BuildContext context) {
@@ -769,6 +1203,9 @@ class _StartPanel extends StatelessWidget {
       ('Pinterest', 'https://www.pinterest.com/', Icons.push_pin_outlined),
       ('YouTube', 'https://m.youtube.com/', Icons.play_circle_outline_rounded),
     ];
+    final headerStyle = theme.textTheme.titleSmall?.copyWith(
+      fontWeight: FontWeight.w700,
+    );
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 28, 20, 24),
       children: [
@@ -805,13 +1242,76 @@ class _StartPanel extends StatelessWidget {
               ),
           ],
         ),
-        const SizedBox(height: 26),
-        Text(
-          'Quick search',
-          style: theme.textTheme.titleSmall?.copyWith(
-            fontWeight: FontWeight.w700,
+        if (bookmarks.isNotEmpty) ...[
+          const SizedBox(height: 22),
+          Row(
+            children: [
+              Expanded(child: Text('Bookmarks', style: headerStyle)),
+              TextButton(
+                onPressed: () => onOpenLibrary(initialIndex: 0),
+                child: const Text('See all'),
+              ),
+            ],
           ),
-        ),
+          for (final bookmark in bookmarks.take(5))
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              leading: Icon(
+                Icons.bookmark_rounded,
+                color: theme.colorScheme.primary,
+                size: 20,
+              ),
+              title: Text(
+                bookmark.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              subtitle: Text(
+                prettyUrl(bookmark.url),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12),
+              ),
+              onTap: () => onOpen(bookmark.url),
+            ),
+        ],
+        if (history.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(child: Text('Recent', style: headerStyle)),
+              TextButton(
+                onPressed: () => onOpenLibrary(initialIndex: 1),
+                child: const Text('History'),
+              ),
+            ],
+          ),
+          for (final visit in history.take(5))
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              leading: Icon(
+                Icons.history_rounded,
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
+                size: 20,
+              ),
+              title: Text(
+                visit.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              subtitle: Text(
+                prettyUrl(visit.url),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12),
+              ),
+              onTap: () => onOpen(visit.url),
+            ),
+        ],
+        const SizedBox(height: 26),
+        Text('Quick search', style: headerStyle),
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
@@ -858,7 +1358,6 @@ class _StartPanel extends StatelessWidget {
     );
   }
 }
-
 class _SiteTile extends StatelessWidget {
   const _SiteTile({
     required this.label,
@@ -1287,3 +1786,48 @@ const String _scannerJs = r'''
   } catch (e) {}
 })();
 ''';
+
+/// Hides common ad containers and stops pages from opening pop-up windows.
+/// Runs after the scanner on every finished page while the ad blocker is on.
+const String _blockerJs = r"""
+(function () {
+  if (window.__redvBlocker && typeof window.__redvBlocker === 'function') {
+    try { window.__redvBlocker(); } catch (e) {}
+    return;
+  }
+  window.__redvBlocker = true;
+  try {
+    window.open = function () { return null; };
+  } catch (e) {}
+  var selectors = [
+    'iframe[src*="doubleclick"]',
+    'iframe[src*="googlesyndication"]',
+    'iframe[src*="adservice"]',
+    'iframe[src*="amazon-adsystem"]',
+    'iframe[src*="taboola"]',
+    'iframe[src*="outbrain"]',
+    'ins.adsbygoogle',
+    '[id^="google_ads_"]',
+    '[id^="div-gpt-ad"]',
+    '[data-ad-slot]',
+    '.adsbygoogle'
+  ].join(',');
+  var css = selectors + '{display:none!important;visibility:hidden!important;height:0!important;width:0!important;}';
+  function inject() {
+    try {
+      if (document.getElementById('__redv_adblock')) return;
+      var style = document.createElement('style');
+      style.id = '__redv_adblock';
+      style.textContent = css;
+      (document.head || document.documentElement).appendChild(style);
+    } catch (e) {}
+  }
+  window.__redvBlocker = inject;
+  inject();
+  try {
+    new MutationObserver(function () {
+      if (!document.getElementById('__redv_adblock')) inject();
+    }).observe(document.documentElement, { childList: true, subtree: true });
+  } catch (e) {}
+})();
+""";

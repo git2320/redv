@@ -21,8 +21,9 @@ subscriptions or locked features.
 - **Download** — paste links, share from any app, or import from Reddit, X and Pinterest.
   Galleries, DASH video+audio muxing, per-ABI builds, three parallel downloads.
 - **Browser** — a built-in browser that keeps your Reddit, X and Pinterest
-  logins, opens any website, and finds the videos on the page with bundled
-  yt-dlp. Pick a quality, and redv downloads it (merging separate audio and
+  logins and opens any website, with up to 8 tabs, bookmarks, searchable
+  history and an ad and pop-up blocker. Bundled yt-dlp finds the videos on the
+  page; pick a quality and redv downloads it (merging separate audio and
   video, remuxing HLS) into the same library and queue.
 - **X (Twitter)** — import your media page, likes or bookmarks. Original-size
   photos, highest-bitrate MP4s, GIFs kept as GIF. Posts are matched by tweet id
