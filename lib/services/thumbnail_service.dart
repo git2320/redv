@@ -8,13 +8,30 @@ import '../data/media_store.dart';
 import '../data/models.dart';
 import '../data/settings.dart';
 
+Future<void> _thumbnailQueue = Future<void>.value();
+
 /// Extracts a still frame for a video or GIF using the bundled FFmpeg.
 ///
 /// The converter build is deliberately small, so several output formats are
 /// tried: MJPEG first, then PNG. No `scale` filter is used — older FFmpeg builds
 /// can fail on `scale=640:-1` for odd-height videos, which left downloads with
 /// no thumbnail at all.
+///
+/// Calls are queued, so parallel downloads never run several FFmpeg instances
+/// at once (each one holds native memory).
 Future<String?> makeThumbnail(
+  String mediaPath,
+  int stamp,
+  String downloadDir,
+) {
+  final result = _thumbnailQueue.then(
+    (_) => _makeThumbnail(mediaPath, stamp, downloadDir),
+  );
+  _thumbnailQueue = result.then<void>((_) {}, onError: (Object _) {});
+  return result;
+}
+
+Future<String?> _makeThumbnail(
   String mediaPath,
   int stamp,
   String downloadDir,

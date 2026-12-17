@@ -568,20 +568,11 @@ class DownloadService extends ChangeNotifier {
         clearError: true,
       ));
     } catch (e) {
-      AppLogger.log('download', '${item.url}: $e');
-      final message = e is RedditException
-          ? e.message
-          : e is XException
-              ? e.message
-              : e is PinterestException
-                  ? e.message
-                  : e is DioException && CancelToken.isCancel(e)
-                      ? 'Canceled'
-                      : 'Download failed';
+      AppLogger.log('download', '${item.url}: ${_shortError(e)}');
       final canceled = e is DioException && CancelToken.isCancel(e);
       await queue.update(current.copyWith(
         status: canceled ? QueueStatus.canceled : QueueStatus.failed,
-        error: message,
+        error: _failureMessage(e),
       ));
     } finally {
       _claimedMedia.removeAll(claimedMedia);
@@ -590,8 +581,43 @@ class DownloadService extends ChangeNotifier {
           if (await file.exists()) await file.delete();
         } catch (_) {}
       }
+      MemoryMonitor.instance.noteHeavyWork();
       MemoryMonitor.instance.sampleSoon('download finished');
     }
+  }
+
+  /// One-line error text for the diagnostics log.
+  static String _shortError(Object error) {
+    if (error is DioException) {
+      final inner = error.error ?? error.message ?? '';
+      return 'DioException ${error.type.name}: $inner'.replaceAll('\n', ' ');
+    }
+    return '$error'.replaceAll('\n', ' ');
+  }
+
+  static String _failureMessage(Object error) {
+    if (error is RedditException) return error.message;
+    if (error is XException) return error.message;
+    if (error is PinterestException) return error.message;
+    if (error is DioException) {
+      if (CancelToken.isCancel(error)) return 'Canceled';
+      final inner = error.error;
+      if (inner is SocketException &&
+          (inner.osError?.errorCode == 7 ||
+              inner.message.contains('Failed host lookup'))) {
+        return 'Cannot reach the server (DNS lookup failed). '
+            'Check your internet connection.';
+      }
+      if (error.type == DioExceptionType.connectionTimeout ||
+          error.type == DioExceptionType.receiveTimeout ||
+          error.type == DioExceptionType.sendTimeout) {
+        return 'Connection timed out. Check your internet connection.';
+      }
+      if (error.type == DioExceptionType.connectionError) {
+        return 'No internet connection.';
+      }
+    }
+    return 'Download failed';
   }
 
   /// Downloads an image. Pinterest `originals` files can be missing on private

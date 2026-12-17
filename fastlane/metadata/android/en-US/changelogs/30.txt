@@ -1,0 +1,1 @@
+Fixes for memory diagnostics: no chopped log lines, fewer false leak alerts during downloads, image-cache reporting, and lower memory peaks from GIF thumbnails.

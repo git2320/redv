@@ -69,6 +69,12 @@ class MemoryPage extends StatelessWidget {
                               : '—',
                         ),
                         _MetricRow(
+                          label: 'Flutter image cache',
+                          value: latest.imageCacheBytes > 0
+                              ? formatBytes(latest.imageCacheBytes)
+                              : '—',
+                        ),
+                        _MetricRow(
                           label: 'System memory available',
                           value: latest.systemTotal > 0
                               ? '${formatBytes(latest.systemAvailable)} / ${formatBytes(latest.systemTotal)}'
@@ -146,8 +152,8 @@ class MemoryPage extends StatelessWidget {
               Text(
                 'Every minute the monitor writes memory and screen counts to '
                 'the debug log. If RSS stays 80 MB above the baseline for '
-                'several samples it logs a possible leak so the log can be '
-                'shared from Settings.',
+                'several quiet idle samples (not during downloads) it logs a '
+                'possible leak so the log can be shared from Settings.',
                 style: TextStyle(
                   fontSize: 12,
                   height: 1.45,

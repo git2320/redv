@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.13.1
+
+### Diagnostics and memory
+
+- Fixed the debug log being corrupted when many downloads failed at once:
+  writes are now serialised and old-log trimming stops at a line break, so
+  shared diagnostics no longer contain chopped lines.
+- Download failures are logged on one line instead of repeating multi-line
+  Dio errors, and DNS failures / timeouts now show a clear connection message
+  in the queue instead of the generic “Download failed”.
+- The memory monitor now ignores samples taken during downloads and for 20
+  seconds afterwards, so temporary download/thumbnail allocations no longer
+  trigger a false “possible leak” warning. Leak checks only count quiet idle
+  samples.
+- Memory samples and the Memory & performance screen now also show the
+  Flutter image cache size.
+- FFmpeg thumbnail extraction is queued one at a time, and the Library grid
+  no longer decodes a full animated GIF as a fallback thumbnail, reducing
+  memory peaks after downloading GIFs.
+
+
 ## 1.13.0
 
 ### Library
