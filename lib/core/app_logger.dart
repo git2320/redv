@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -13,8 +12,9 @@ class AppLogger {
   AppLogger._();
 
   static const _fileName = 'redv_debug.log';
-  static const _maxBytes = 256 * 1024;
+  static const _maxBytes = 512 * 1024;
   static File? _file;
+  static Future<void> _writes = Future<void>.value();
 
   static Future<void> init() async {
     try {
@@ -34,14 +34,20 @@ class AppLogger {
     final file = _file;
     if (file == null) return;
     final line = '${DateTime.now().toIso8601String()} [$tag] $message\n';
-    unawaited(_append(file, line));
+    // Serialise writes: concurrent appends and rotation used to race and cut
+    // lines in half when many downloads failed at once.
+    _writes = _writes.then((_) => _append(file, line));
   }
 
   static Future<void> _append(File file, String line) async {
     try {
       if (await file.exists() && await file.length() > _maxBytes) {
         final contents = await file.readAsString();
-        await file.writeAsString(contents.substring(contents.length ~/ 2));
+        var cut = contents.indexOf('\n', contents.length ~/ 2);
+        if (cut < 0) cut = contents.length ~/ 2;
+        await file.writeAsString(
+          cut + 1 >= contents.length ? '' : contents.substring(cut + 1),
+        );
       }
       await file.writeAsString(line, mode: FileMode.append);
     } catch (_) {}
@@ -52,6 +58,7 @@ class AppLogger {
     final file = _file;
     if (file == null) return null;
     try {
+      await _writes;
       if (!await file.exists()) await file.create(recursive: true);
       return file;
     } catch (_) {

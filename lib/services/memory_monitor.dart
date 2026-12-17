@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart';
 
 import '../core/app_logger.dart';
@@ -16,6 +17,7 @@ class MemorySnapshot {
     required this.javaUsed,
     required this.javaMax,
     required this.nativePss,
+    required this.imageCacheBytes,
     required this.systemAvailable,
     required this.systemTotal,
     required this.lowMemory,
@@ -38,6 +40,7 @@ class MemorySnapshot {
   final int javaUsed;
   final int javaMax;
   final int nativePss;
+  final int imageCacheBytes;
   final int systemAvailable;
   final int systemTotal;
   final bool lowMemory;
@@ -56,6 +59,7 @@ class MemorySnapshot {
         'javaUsed': javaUsed,
         'javaMax': javaMax,
         'nativePss': nativePss,
+        'imageCache': imageCacheBytes,
         'systemAvailable': systemAvailable,
         'systemTotal': systemTotal,
         'lowMemory': lowMemory,
@@ -88,6 +92,7 @@ class MemoryMonitor extends ChangeNotifier {
   static const int maxHistory = 120;
   static const int _leakThresholdBytes = 80 * 1024 * 1024;
   static const int _leakSamples = 3;
+  static const Duration _heavyCooldown = Duration(seconds: 20);
 
   final List<MemorySnapshot> _history = [];
   Timer? _timer;
@@ -99,6 +104,7 @@ class MemoryMonitor extends ChangeNotifier {
   int _peakRss = 0;
   int _overThreshold = 0;
   int _lastLeakLogAt = 0;
+  DateTime? _lastHeavyWork;
 
   MemorySnapshot? _latest;
   FutureOr<Map<String, int>> Function()? _counts;
@@ -121,6 +127,25 @@ class MemoryMonitor extends ChangeNotifier {
 
   void setOpenTabs(int count) {
     _openTabs = count;
+  }
+
+  /// Marks native-heavy work (downloads, FFmpeg thumbnails) so temporary
+  /// allocations are not mistaken for a leak.
+  void noteHeavyWork() {
+    _lastHeavyWork = DateTime.now();
+  }
+
+  bool get _heavyRecently {
+    final last = _lastHeavyWork;
+    return last != null && DateTime.now().difference(last) < _heavyCooldown;
+  }
+
+  static int _currentImageCacheBytes() {
+    try {
+      return PaintingBinding.instance.imageCache.currentSizeBytes;
+    } catch (_) {
+      return 0;
+    }
   }
 
   Future<void> start({
@@ -219,6 +244,7 @@ class MemoryMonitor extends ChangeNotifier {
         }
       } catch (_) {}
 
+      final imageCacheBytes = _currentImageCacheBytes();
       final snapshot = MemorySnapshot(
         at: DateTime.now(),
         reason: reason,
@@ -227,6 +253,7 @@ class MemoryMonitor extends ChangeNotifier {
         javaUsed: javaUsed,
         javaMax: javaMax,
         nativePss: nativePss,
+        imageCacheBytes: imageCacheBytes,
         systemAvailable: systemAvailable,
         systemTotal: systemTotal,
         lowMemory: lowMemory,
@@ -250,13 +277,21 @@ class MemoryMonitor extends ChangeNotifier {
         'memory',
         '$reason rss=${_mb(rss)} pss=${_mb(pss)} '
             'java=${_mb(javaUsed)}/${_mb(javaMax)} native=${_mb(nativePss)} '
+            'images=${_mb(imageCacheBytes)} '
             'avail=${_mb(systemAvailable)}/${_mb(systemTotal)} '
             'low=$lowMemory tabs=$openTabs downloads=$activeDownloads '
             'library=$libraryItems history=$historyItems bookmarks=$bookmarks',
       );
 
       final growth = rss - (baseline ?? rss);
-      if (growth > _leakThresholdBytes) {
+      // Downloads, thumbnails and freshly decoded GIFs raise RSS temporarily.
+      // Only count quiet idle samples so a burst is not labelled a leak.
+      final idle = activeDownloads == 0 &&
+          reason != 'download finished' &&
+          !_heavyRecently;
+      if (!idle) {
+        _overThreshold = 0;
+      } else if (growth > _leakThresholdBytes) {
         _overThreshold++;
         if (_overThreshold >= _leakSamples) {
           final now = DateTime.now().millisecondsSinceEpoch;
@@ -266,8 +301,9 @@ class MemoryMonitor extends ChangeNotifier {
               'memory',
               'possible leak: rss grew +${_mb(growth)} over baseline '
                   '(${_mb(baseline ?? rss)} -> ${_mb(rss)}) for '
-                  '$_overThreshold samples; tabs=$openTabs '
-                  'downloads=$activeDownloads library=$libraryItems',
+                  '$_overThreshold idle samples; tabs=$openTabs '
+                  'downloads=$activeDownloads library=$libraryItems '
+                  'images=${_mb(imageCacheBytes)}',
             );
           }
         }
