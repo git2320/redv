@@ -1,0 +1,1 @@
+Library tabs for All, Video, Reddit, X and Pinterest, smarter system Back navigation, and a Memory & performance screen with leak logging.

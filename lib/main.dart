@@ -21,6 +21,7 @@ import 'reddit/saved_auto_sync.dart';
 import 'services/background_sync.dart';
 import 'services/backup_service.dart';
 import 'services/download_service.dart';
+import 'services/memory_monitor.dart';
 import 'services/thumbnail_service.dart';
 import 'services/tools_service.dart';
 import 'services/vault_service.dart';
@@ -104,6 +105,16 @@ Future<void> main() async {
       child: const RedvApp(),
     ),
   );
+
+  // Periodic memory samples and leak hints go to the debug log.
+  final monitor = MemoryMonitor.instance;
+  monitor.setCounts(() => {
+        'downloads': queue.active.length,
+        'library': media.library.length,
+        'history': browser.history.length,
+        'bookmarks': browser.bookmarks.length,
+      });
+  unawaited(monitor.start());
 
   // Auto-backup: debounce library changes, then write a local backup.
   Timer? autoBackupTimer;
