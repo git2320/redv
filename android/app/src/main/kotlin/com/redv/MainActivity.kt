@@ -1,17 +1,20 @@
 package com.redv
 
+import android.app.ActivityManager
 import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
+import android.os.Debug
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private val networkChannel = "com.redv/network"
+    private val memoryChannel = "com.redv/memory"
     private val intentChannel = "com.redv/intents"
     private var pendingLink: String? = null
     private var intentChannelRef: MethodChannel? = null
@@ -36,6 +39,21 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "isMetered" -> result.success(isMetered())
+                    else -> result.notImplemented()
+                }
+            }
+
+        // Memory stats for the in-app performance monitor.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, memoryChannel)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "stats" -> {
+                        try {
+                            result.success(memoryStats())
+                        } catch (e: Exception) {
+                            result.error("memory", e.message, null)
+                        }
+                    }
                     else -> result.notImplemented()
                 }
             }
@@ -81,6 +99,29 @@ class MainActivity : FlutterActivity() {
             Intent.ACTION_VIEW -> intent.dataString
             else -> null
         }
+    }
+
+    private fun memoryStats(): Map<String, Any> {
+        val runtime = Runtime.getRuntime()
+        val javaUsed = runtime.totalMemory() - runtime.freeMemory()
+        val javaMax = runtime.maxMemory()
+        val info = Debug.MemoryInfo()
+        Debug.getMemoryInfo(info)
+        val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val sys = ActivityManager.MemoryInfo()
+        am.getMemoryInfo(sys)
+        return mapOf<String, Any>(
+            "javaUsed" to javaUsed,
+            "javaMax" to javaMax,
+            "pss" to info.totalPss.toLong() * 1024L,
+            "dalvikPss" to info.dalvikPss.toLong() * 1024L,
+            "nativePss" to info.nativePss.toLong() * 1024L,
+            "privateDirty" to info.totalPrivateDirty.toLong() * 1024L,
+            "systemTotal" to sys.totalMem,
+            "systemAvailable" to sys.availMem,
+            "threshold" to sys.threshold,
+            "lowMemory" to sys.lowMemory,
+        )
     }
 
     private fun isMetered(): Boolean {

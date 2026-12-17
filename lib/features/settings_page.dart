@@ -24,6 +24,7 @@ import '../ui/common.dart';
 import '../x/x_account.dart';
 import '../x/x_account_page.dart';
 import 'library_page.dart';
+import 'memory_page.dart';
 import 'reddit_account_page.dart';
 
 class SettingsPage extends StatelessWidget {
@@ -116,6 +117,13 @@ class SettingsPage extends StatelessWidget {
                 'windows in the Browser tab',
             value: settings.blockAds,
             onChanged: settings.setBlockAds,
+          ),
+          SectionHeader('Performance'),
+          SectionTile(
+            icon: Icons.memory_rounded,
+            title: 'Memory & performance',
+            subtitle: 'Live memory usage, samples and possible-leak log',
+            onTap: () => pushPage(context, const MemoryPage()),
           ),
           SectionHeader(l.t('settings_library')),
           SectionTile(

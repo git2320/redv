@@ -23,6 +23,7 @@ import '../pinterest/pinterest_client.dart';
 import '../reddit/link_parser.dart';
 import '../reddit/reddit_client.dart';
 import '../x/x_client.dart';
+import 'memory_monitor.dart';
 import 'thumbnail_service.dart';
 import 'vault_service.dart';
 
@@ -589,6 +590,7 @@ class DownloadService extends ChangeNotifier {
           if (await file.exists()) await file.delete();
         } catch (_) {}
       }
+      MemoryMonitor.instance.sampleSoon('download finished');
     }
   }
 

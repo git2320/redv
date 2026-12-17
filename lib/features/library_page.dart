@@ -10,6 +10,7 @@ import 'package:share_plus/share_plus.dart';
 import '../app.dart';
 import '../core/l10n.dart';
 import '../core/utils.dart';
+import '../data/media_source.dart';
 import '../data/media_store.dart';
 import '../data/models.dart';
 import '../data/settings.dart';
@@ -27,8 +28,11 @@ class LibraryPage extends StatefulWidget {
   State<LibraryPage> createState() => _LibraryPageState();
 }
 
-class _LibraryPageState extends State<LibraryPage> {
+class _LibraryPageState extends State<LibraryPage>
+    with SingleTickerProviderStateMixin {
   final _searchController = TextEditingController();
+  late final TabController _tabController;
+  int _lastTab = 0;
   String _query = '';
   String _filter = 'all';
   int? _collectionId;
@@ -42,13 +46,29 @@ class _LibraryPageState extends State<LibraryPage> {
   bool _selecting = false;
   final Set<int> _selected = {};
 
+  static const _tabs = ['all', 'video', 'reddit', 'x', 'pinterest'];
+  String get _tab => _tabs[_tabController.index];
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: _tabs.length, vsync: this);
+    _tabController.addListener(() {
+      if (_tabController.index == _lastTab) return;
+      _lastTab = _tabController.index;
+      if (mounted) setState(() => _collectionId = null);
+    });
+  }
+
   @override
   void dispose() {
+    _tabController.dispose();
     _searchController.dispose();
     super.dispose();
   }
 
   bool get _hasAdvanced =>
+      _filter != 'all' ||
       _subreddit.isNotEmpty ||
       _from != null ||
       _sizeBucket != 'any' ||
@@ -64,6 +84,7 @@ class _LibraryPageState extends State<LibraryPage> {
           (e.subreddit?.toLowerCase().contains(q) ?? false) ||
           e.tags.toLowerCase().contains(q));
     }
+    items = items.where((e) => matchesLibraryTab(e, _tab));
     if (_filter == 'video') items = items.where((e) => e.kind == MediaKind.video);
     if (_filter == 'image') items = items.where((e) => e.kind == MediaKind.image);
     if (_filter == 'gif') items = items.where((e) => e.kind == MediaKind.gif);
@@ -274,6 +295,18 @@ class _LibraryPageState extends State<LibraryPage> {
         leading: _selecting
             ? IconButton(onPressed: _exitSelection, icon: const Icon(Icons.close_rounded))
             : null,
+        bottom: TabBar(
+          controller: _tabController,
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
+          tabs: [
+            Tab(text: l.t('all')),
+            Tab(text: l.t('videos')),
+            const Tab(text: 'Reddit'),
+            const Tab(text: 'X'),
+            const Tab(text: 'Pinterest'),
+          ],
+        ),
         actions: _selecting
             ? [
                 IconButton(onPressed: _addToCollection, tooltip: l.t('collections'), icon: const Icon(Icons.folder_outlined)),
@@ -495,7 +528,9 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Future<void> _showAdvancedFilters() async {
+    final l = L10n.of(context);
     final controller = TextEditingController(text: _subreddit);
+    String type = _filter;
     String size = _sizeBucket;
     String duration = _durationBucket;
     String resolution = _resolution;
@@ -577,6 +612,13 @@ class _LibraryPageState extends State<LibraryPage> {
                   },
                 ),
                 const Divider(height: 20),
+                dropdown('Media type', type, {
+                  'all': l.t('all'),
+                  'video': l.t('videos'),
+                  'image': l.t('images'),
+                  'gif': l.t('gifs'),
+                  'audio': l.t('audio'),
+                }, (value) => setSheet(() => type = value ?? 'all')),
                 dropdown('Size', size, const {
                   'any': 'Any size',
                   'small': 'Under 10 MB',
@@ -603,6 +645,7 @@ class _LibraryPageState extends State<LibraryPage> {
                       onPressed: () {
                         controller.clear();
                         setState(() {
+                          _filter = 'all';
                           _subreddit = '';
                           _from = null;
                           _to = null;
@@ -618,6 +661,7 @@ class _LibraryPageState extends State<LibraryPage> {
                     FilledButton(
                       onPressed: () {
                         setState(() {
+                          _filter = type;
                           _subreddit = controller.text.trim();
                           _from = from;
                           _to = to;
@@ -648,24 +692,6 @@ class _LibraryPageState extends State<LibraryPage> {
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16),
         children: [
-          for (final entry in {
-            'all': l.t('all'),
-            'video': l.t('videos'),
-            'image': l.t('images'),
-            'gif': l.t('gifs'),
-            'audio': l.t('audio'),
-          }.entries)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: ChoiceChip(
-                label: Text(entry.value),
-                selected: _filter == entry.key && _collectionId == null,
-                onSelected: (_) => setState(() {
-                  _filter = entry.key;
-                  _collectionId = null;
-                }),
-              ),
-            ),
           Padding(
             padding: const EdgeInsets.only(right: 8),
             child: ChoiceChip(

@@ -15,6 +15,7 @@ import '../pinterest/pinterest_account.dart';
 import '../pinterest/pinterest_cookies.dart';
 import '../reddit/reddit_account.dart';
 import '../services/download_service.dart';
+import '../services/memory_monitor.dart';
 import '../x/x_account.dart';
 import '../x/x_cookies.dart';
 import 'browser_library_page.dart';
@@ -88,6 +89,7 @@ class _BrowserPageState extends State<BrowserPage> {
   void initState() {
     super.initState();
     _tabs.add(_createTab());
+    MemoryMonitor.instance.setOpenTabs(_tabs.length);
     _address.addListener(() {
       if (mounted) setState(() {});
     });
@@ -100,6 +102,7 @@ class _BrowserPageState extends State<BrowserPage> {
       tab.probeTimer?.cancel();
       tab.closed = true;
     }
+    MemoryMonitor.instance.setOpenTabs(0);
     _address.dispose();
     _addressFocus.dispose();
     super.dispose();
@@ -611,6 +614,8 @@ class _BrowserPageState extends State<BrowserPage> {
       _tabs.add(tab);
       _active = _tabs.length - 1;
     });
+    MemoryMonitor.instance.setOpenTabs(_tabs.length);
+    MemoryMonitor.instance.event('browser tab opened');
     _address.clear();
     if (url != null && url.isNotEmpty) {
       await _restoreSessions();
@@ -638,6 +643,7 @@ class _BrowserPageState extends State<BrowserPage> {
         _tabs[0] = fresh;
         _active = 0;
       });
+      MemoryMonitor.instance.setOpenTabs(_tabs.length);
       _setAddress('', force: true);
       return;
     }
@@ -653,6 +659,9 @@ class _BrowserPageState extends State<BrowserPage> {
     if (wasActive) {
       _setAddress(_tab.url, force: true);
     }
+    MemoryMonitor.instance.setOpenTabs(_tabs.length);
+    MemoryMonitor.instance.event('browser tab closed');
+    MemoryMonitor.instance.sampleSoon('browser tab closed');
   }
 
   Future<void> _showTabs() async {

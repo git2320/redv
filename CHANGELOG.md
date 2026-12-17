@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.13.0
+
+### Library
+
+- The Library now has **All, Video, Reddit, X and Pinterest** tabs. The
+  source tabs only show downloads from that site, while Video shows downloaded
+  videos from every source. Images, GIFs and audio are still available from
+  **Filters → Media type**, next to the subreddit, date, size, duration and
+  resolution filters.
+
+### Navigation
+
+- The Android system Back button now behaves inside redv instead of closing
+  the app straight away. From another bottom tab it returns to Library, and on
+  the Library tab it asks for a second press before exiting. Subpages still
+  close normally with Back.
+
+### Performance and diagnostics
+
+- Added a **Memory & performance** screen in Settings. It shows current Dart
+  RSS, total process PSS (including WebViews), Java and native memory, system
+  available memory and screen counts.
+- A lightweight monitor logs a memory sample every minute (and around browser
+  tab closes, downloads and Android memory-pressure signals) to the debug log,
+  and flags possible leaks when RSS stays 80 MB above its baseline. The log is
+  shared from the same screen for reporting.
+
 ## 1.12.0
 
 ### Browser
