@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.13.2
+
+### Download reliability
+
+- Fixed parallel downloads with the same title (for example many Reddit
+  images called “Ava Addams”) all choosing the same target filename. Files
+  overwrote each other and later items failed with `UNIQUE constraint failed:
+  media.path`; target paths are now reserved before downloading and checked
+  against the library database as well as disk.
+- Reddit `preview.redd.it` image links that return 404 are retried once against
+  the original `i.redd.it` file name, which rescues queued gallery images whose
+  signed preview URL expired.
+- Queue errors now explain HTTP 403 / 404 / 410 / 429 responses instead of
+  only saying “Download failed”, and diagnostic download errors are capped to
+  one short line.
+
+### Memory and diagnostics
+
+- FFmpeg/FFprobe commands now run one at a time and FFmpegKit session history
+  is cleared after each operation, so completed thumbnail, trim and HLS
+  sessions cannot pile up in native memory.
+- Android memory-pressure signals and a new **Clear image cache & sample**
+  button on **Memory & performance** drop Flutter's decoded-image cache.
+- Hundreds of “download finished” memory samples collapse into one delayed
+  sample, so the debug log keeps more history before rotation.
+- The debug log now records the app version on startup.
+
 ## 1.13.1
 
 ### Diagnostics and memory

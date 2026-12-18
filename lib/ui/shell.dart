@@ -63,6 +63,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   @override
   void didHaveMemoryPressure() {
     AppLogger.log('memory', 'system memory pressure signal');
+    MemoryMonitor.instance.releaseImageCache(reason: 'memory pressure');
     unawaited(MemoryMonitor.instance.sample(reason: 'memory-pressure'));
   }
 

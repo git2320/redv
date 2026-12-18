@@ -1,0 +1,1 @@
+Fix parallel downloads overwriting each other, reduce retained memory after bulk downloads, and show clearer errors.

@@ -37,14 +37,47 @@ String sanitizeFileName(String input, {int max = 80}) {
   return name;
 }
 
-String uniquePath(String dir, String base, String ext) {
+final Set<String> _reservedPaths = <String>{};
+
+bool _pathTaken(String path, bool Function(String path)? isTaken) =>
+    _reservedPaths.contains(path) ||
+    File(path).existsSync() ||
+    (isTaken?.call(path) ?? false);
+
+/// Returns a file path in [dir] that is not on disk and not already claimed
+/// by an in-flight download.
+String uniquePath(
+  String dir,
+  String base,
+  String ext, {
+  bool Function(String path)? isTaken,
+}) {
   var candidate = p.join(dir, '$base$ext');
   var i = 2;
-  while (File(candidate).existsSync()) {
+  while (_pathTaken(candidate, isTaken)) {
     candidate = p.join(dir, '$base ($i)$ext');
     i++;
   }
   return candidate;
+}
+
+/// Like [uniquePath], but also reserves the result until [releaseReservedPath]
+/// is called. Parallel downloads with the same title must reserve their target
+/// before awaiting the download, otherwise they all see the same free name and
+/// overwrite each other's file (and the second database insert fails).
+String reserveUniquePath(
+  String dir,
+  String base,
+  String ext, {
+  bool Function(String path)? isTaken,
+}) {
+  final candidate = uniquePath(dir, base, ext, isTaken: isTaken);
+  _reservedPaths.add(candidate);
+  return candidate;
+}
+
+void releaseReservedPath(String path) {
+  _reservedPaths.remove(path);
 }
 
 String prettyUrl(String url) {

@@ -7,8 +7,7 @@ import 'package:path/path.dart' as p;
 import '../data/media_store.dart';
 import '../data/models.dart';
 import '../data/settings.dart';
-
-Future<void> _thumbnailQueue = Future<void>.value();
+import 'ffmpeg_task.dart';
 
 /// Extracts a still frame for a video or GIF using the bundled FFmpeg.
 ///
@@ -24,11 +23,9 @@ Future<String?> makeThumbnail(
   int stamp,
   String downloadDir,
 ) {
-  final result = _thumbnailQueue.then(
-    (_) => _makeThumbnail(mediaPath, stamp, downloadDir),
+  return runFfmpegExclusive(
+    () => _makeThumbnail(mediaPath, stamp, downloadDir),
   );
-  _thumbnailQueue = result.then<void>((_) {}, onError: (Object _) {});
-  return result;
 }
 
 Future<String?> _makeThumbnail(

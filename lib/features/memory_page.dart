@@ -149,6 +149,18 @@ class MemoryPage extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () async {
+                    monitor.releaseImageCache(reason: 'memory screen');
+                    await monitor.sample(reason: 'manual');
+                  },
+                  icon: const Icon(Icons.cleaning_services_rounded),
+                  label: const Text('Clear image cache & sample'),
+                ),
+              ),
+              const SizedBox(height: 18),
               Text(
                 'Every minute the monitor writes memory and screen counts to '
                 'the debug log. If RSS stays 80 MB above the baseline for '

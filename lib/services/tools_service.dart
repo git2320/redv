@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 
 import '../core/utils.dart';
 import '../data/settings.dart';
+import 'ffmpeg_task.dart';
 
 enum ToolOp { mp3, compress, trim, gifToMp4, convert }
 
@@ -81,9 +82,12 @@ class ToolsService {
     }
 
     for (final command in commands) {
-      final session = await FFmpegKit.execute(command);
-      final code = await session.getReturnCode();
-      if (ReturnCode.isSuccess(code)) {
+      final success = await runFfmpegExclusive(() async {
+        final session = await FFmpegKit.execute(command);
+        final code = await session.getReturnCode();
+        return ReturnCode.isSuccess(code);
+      });
+      if (success) {
         final file = File(output);
         if (await file.exists() && await file.length() > 0) {
           return ToolResult.success(output);
@@ -101,18 +105,20 @@ class ToolsService {
 
   /// Reads duration in milliseconds with ffprobe-style output.
   Future<int> probeDurationMs(String path) async {
-    try {
-      final session = await FFmpegKit.execute('-i "$path"');
-      final logs = await session.getOutput();
-      if (logs == null) return 0;
-      final match = RegExp(r'Duration:\s*(\d+):(\d+):(\d+)\.(\d+)').firstMatch(logs);
-      if (match == null) return 0;
-      final h = int.parse(match.group(1)!);
-      final m = int.parse(match.group(2)!);
-      final s = int.parse(match.group(3)!);
-      return ((h * 3600 + m * 60 + s) * 1000);
-    } catch (_) {
-      return 0;
-    }
+    return runFfmpegExclusive(() async {
+      try {
+        final session = await FFmpegKit.execute('-i "$path"');
+        final logs = await session.getOutput();
+        if (logs == null) return 0;
+        final match = RegExp(r'Duration:\s*(\d+):(\d+):(\d+)\.(\d+)').firstMatch(logs);
+        if (match == null) return 0;
+        final h = int.parse(match.group(1)!);
+        final m = int.parse(match.group(2)!);
+        final s = int.parse(match.group(3)!);
+        return ((h * 3600 + m * 60 + s) * 1000);
+      } catch (_) {
+        return 0;
+      }
+    });
   }
 }
