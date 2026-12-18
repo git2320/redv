@@ -23,6 +23,7 @@ import '../pinterest/pinterest_client.dart';
 import '../reddit/link_parser.dart';
 import '../reddit/reddit_client.dart';
 import '../x/x_client.dart';
+import 'ffmpeg_task.dart';
 import 'memory_monitor.dart';
 import 'thumbnail_service.dart';
 import 'vault_service.dart';
@@ -246,23 +247,25 @@ class DownloadService extends ChangeNotifier {
   /// Android's hardware decoder draw green or blurred frames. Re-encode those
   /// to plain H.264/yuv420p with even dimensions so the in-app player is safe.
   Future<bool> _needsCompatibilityTranscode(String path) async {
-    try {
-      final session = await FFmpegKit.execute('-i "$path"');
-      final text = await session.getAllLogsAsString() ?? '';
-      final line = text
-          .split('\n')
-          .firstWhere((e) => e.contains('Video:'), orElse: () => '');
-      if (line.isEmpty) return false;
-      final size = RegExp(r'(\d{2,5})x(\d{2,5})').firstMatch(line);
-      final odd = size != null &&
-          (int.parse(size.group(1)!) % 2 != 0 ||
-              int.parse(size.group(2)!) % 2 != 0);
-      return !line.contains('Video: h264') ||
-          !line.contains('yuv420p') ||
-          odd;
-    } catch (_) {
-      return false;
-    }
+    return runFfmpegExclusive(() async {
+      try {
+        final session = await FFmpegKit.execute('-i "$path"');
+        final text = await session.getAllLogsAsString() ?? '';
+        final line = text
+            .split('\n')
+            .firstWhere((e) => e.contains('Video:'), orElse: () => '');
+        if (line.isEmpty) return false;
+        final size = RegExp(r'(\d{2,5})x(\d{2,5})').firstMatch(line);
+        final odd = size != null &&
+            (int.parse(size.group(1)!) % 2 != 0 ||
+                int.parse(size.group(2)!) % 2 != 0);
+        return !line.contains('Video: h264') ||
+            !line.contains('yuv420p') ||
+            odd;
+      } catch (_) {
+        return false;
+      }
+    });
   }
 
   /// Files a finished download, moving it straight into the Vault when the
@@ -292,6 +295,7 @@ class DownloadService extends ChangeNotifier {
     final token = CancelToken();
     _tokens[id] = token;
     final tempFiles = <File>[];
+    final reservedPaths = <String>[];
     final claimedMedia = <String>{};
     try {
       await queue.update(current.copyWith(
@@ -358,12 +362,15 @@ class DownloadService extends ChangeNotifier {
           }
           final ext = _extensionFor(imageUrl, '.jpg');
           // Paths are reserved in order, before the parallel downloads start,
-          // so two photos of one pin cannot pick the same file name.
-          final target = uniquePath(
+          // and checked against library rows too, so two photos or queued
+          // posts with the same title cannot target the same file.
+          final target = reserveUniquePath(
             settings.downloadDir,
             count > 1 ? '$baseName ($index)' : baseName,
             ext,
+            isTaken: library.knowsPath,
           );
+          reservedPaths.add(target);
           jobs.add((
             index: index,
             url: imageUrl,
@@ -502,23 +509,31 @@ class DownloadService extends ChangeNotifier {
           : resolved.kind == MediaKind.gif
               ? _extensionFor(videoUrl, '.gif')
               : '.mp4';
-      var target = uniquePath(settings.downloadDir, baseName, ext);
+      final target = reserveUniquePath(
+        settings.downloadDir,
+        baseName,
+        ext,
+        isTaken: library.knowsPath,
+      );
+      reservedPaths.add(target);
 
       if (tempAudio != null) {
-        final session = await FFmpegKit.execute(
-          '-y -i "$tempVideo" -i "$tempAudio" -c copy -map 0:v:0 -map 1:a:0 -shortest "$target"',
-        );
-        final code = await session.getReturnCode();
-        if (!ReturnCode.isSuccess(code)) {
+        final merged = await runFfmpegExclusive(() async {
+          final session = await FFmpegKit.execute(
+            '-y -i "$tempVideo" -i "$tempAudio" -c copy -map 0:v:0 -map 1:a:0 -shortest "$target"',
+          );
+          final code = await session.getReturnCode();
+          if (ReturnCode.isSuccess(code)) return true;
           // Some streams cannot be copied; try a conservative re-encode.
           final retry = await FFmpegKit.execute(
             '-y -i "$tempVideo" -i "$tempAudio" -c:v libx264 -preset veryfast -crf 20 '
             '-c:a aac -b:a 160k -shortest "$target"',
           );
           final retryCode = await retry.getReturnCode();
-          if (!ReturnCode.isSuccess(retryCode)) {
-            throw RedditException('Could not merge the audio and video streams.');
-          }
+          return ReturnCode.isSuccess(retryCode);
+        });
+        if (!merged) {
+          throw RedditException('Could not merge the audio and video streams.');
         }
       } else {
         await File(tempVideo).copy(target);
@@ -526,12 +541,15 @@ class DownloadService extends ChangeNotifier {
 
       if (resolved.kind == MediaKind.video && await _needsCompatibilityTranscode(target)) {
         final fixed = p.join(settings.downloadDir, '${p.basenameWithoutExtension(target)}_fixed.mp4');
-        final session = await FFmpegKit.execute(
-          '-y -i "$target" -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p '
-          '-c:a aac -b:a 160k -movflags +faststart "$fixed"',
-        );
-        final code = await session.getReturnCode();
-        if (ReturnCode.isSuccess(code) && File(fixed).existsSync()) {
+        final fixedOk = await runFfmpegExclusive(() async {
+          final session = await FFmpegKit.execute(
+            '-y -i "$target" -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p '
+            '-c:a aac -b:a 160k -movflags +faststart "$fixed"',
+          );
+          final code = await session.getReturnCode();
+          return ReturnCode.isSuccess(code) && File(fixed).existsSync();
+        });
+        if (fixedOk) {
           try {
             await File(target).delete();
           } catch (_) {}
@@ -576,6 +594,9 @@ class DownloadService extends ChangeNotifier {
       ));
     } finally {
       _claimedMedia.removeAll(claimedMedia);
+      for (final path in reservedPaths) {
+        releaseReservedPath(path);
+      }
       for (final file in tempFiles) {
         try {
           if (await file.exists()) await file.delete();
@@ -588,11 +609,17 @@ class DownloadService extends ChangeNotifier {
 
   /// One-line error text for the diagnostics log.
   static String _shortError(Object error) {
+    String clean(Object? value) =>
+        (value ?? '').toString().replaceAll(RegExp(r'\s+'), ' ').trim();
     if (error is DioException) {
-      final inner = error.error ?? error.message ?? '';
-      return 'DioException ${error.type.name}: $inner'.replaceAll('\n', ' ');
+      final status = error.response?.statusCode;
+      final raw = clean(error.error ?? error.message);
+      final text = raw.length > 240 ? '${raw.substring(0, 240)}…' : raw;
+      return 'DioException ${error.type.name}'
+          '${status != null ? ' HTTP $status' : ''}'
+          '${text.isEmpty ? '' : ': $text'}';
     }
-    return '$error'.replaceAll('\n', ' ');
+    return clean(error);
   }
 
   static String _failureMessage(Object error) {
@@ -601,6 +628,14 @@ class DownloadService extends ChangeNotifier {
     if (error is PinterestException) return error.message;
     if (error is DioException) {
       if (CancelToken.isCancel(error)) return 'Canceled';
+      final status = error.response?.statusCode;
+      if (status == 404 || status == 410) {
+        return 'This media is no longer available (HTTP $status).';
+      }
+      if (status == 403) return 'The site refused the download (HTTP 403).';
+      if (status == 429) {
+        return 'The site is rate-limiting downloads. Try again later (HTTP 429).';
+      }
       final inner = error.error;
       if (inner is SocketException &&
           (inner.osError?.errorCode == 7 ||
@@ -615,6 +650,9 @@ class DownloadService extends ChangeNotifier {
       }
       if (error.type == DioExceptionType.connectionError) {
         return 'No internet connection.';
+      }
+      if (status != null && status >= 400) {
+        return 'The site returned HTTP $status.';
       }
     }
     return 'Download failed';
@@ -652,8 +690,37 @@ class DownloadService extends ChangeNotifier {
           if (fallbackError.response?.statusCode != 404) rethrow;
         }
       }
+      final redditFallback = _redditDirectFallback(url);
+      if (redditFallback != null) {
+        try {
+          await _dio.download(
+            redditFallback,
+            target,
+            cancelToken: token,
+            options: Options(
+              headers: _mergeHeaders(redditFallback, headers),
+            ),
+          );
+          return;
+        } on DioException catch (fallbackError) {
+          if (fallbackError.response?.statusCode != 404) rethrow;
+        }
+      }
       rethrow;
     }
+  }
+
+  /// Reddit preview URLs expire, while the original file keeps the same name
+  /// on i.redd.it. Trying it rescues older queued gallery photos.
+  static String? _redditDirectFallback(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.host.toLowerCase() != 'preview.redd.it') {
+      return null;
+    }
+    if (uri.pathSegments.isEmpty) return null;
+    final name = uri.pathSegments.last;
+    if (name.isEmpty) return null;
+    return 'https://i.redd.it/$name';
   }
 
   /// Runs [action] for every value with at most [limit] calls in flight.
@@ -747,7 +814,6 @@ class DownloadService extends ChangeNotifier {
   }) async {
     if (token.isCancelled) throw _canceled(selection.videoUrl);
     final outputFile = File(output);
-    if (await outputFile.exists()) await outputFile.delete();
     final userAgent = headers['User-Agent'] ?? AppConfig.userAgent;
     final referer = headers['Referer'] ?? _origin(selection.videoUrl);
     final cookie = headers['Cookie'] ?? '';
@@ -778,31 +844,35 @@ class DownloadService extends ChangeNotifier {
       '-movflags', '+faststart',
       output,
     ];
-    final session = await FFmpegKit.executeWithArgumentsAsync(args);
-    final sessionId = session.getSessionId();
-    // Queue cancel stops the running FFmpeg session instead of waiting for the
-    // whole playlist to download first.
-    unawaited(token.whenCancel.then((_) => FFmpegKit.cancel(sessionId)));
-    final code = await session.getReturnCode();
-    final exists = await outputFile.exists();
-    final size = exists ? await outputFile.length() : 0;
-    final valid = exists && await _looksLikeMp4(outputFile);
-    if (token.isCancelled) {
-      await _deleteQuietly(outputFile);
-      throw _canceled(selection.videoUrl);
-    }
-    if (!ReturnCode.isSuccess(code) || size < 1024 || !valid) {
-      await _deleteQuietly(outputFile);
-      final logs = await session.getAllLogsAsString() ?? '';
-      AppLogger.log(
-        'download',
-        'HLS conversion failed (${code?.getValue()}): '
-        '${logs.length > 800 ? logs.substring(logs.length - 800) : logs}',
-      );
-      throw RedditException(
-        'This HLS video could not be converted to MP4.',
-      );
-    }
+    await runFfmpegExclusive(() async {
+      if (token.isCancelled) throw _canceled(selection.videoUrl);
+      if (await outputFile.exists()) await outputFile.delete();
+      final session = await FFmpegKit.executeWithArgumentsAsync(args);
+      final sessionId = session.getSessionId();
+      // Queue cancel stops the running FFmpeg session instead of waiting for
+      // the whole playlist to download first.
+      unawaited(token.whenCancel.then((_) => FFmpegKit.cancel(sessionId)));
+      final code = await session.getReturnCode();
+      final exists = await outputFile.exists();
+      final size = exists ? await outputFile.length() : 0;
+      final valid = exists && await _looksLikeMp4(outputFile);
+      if (token.isCancelled) {
+        await _deleteQuietly(outputFile);
+        throw _canceled(selection.videoUrl);
+      }
+      if (!ReturnCode.isSuccess(code) || size < 1024 || !valid) {
+        await _deleteQuietly(outputFile);
+        final logs = await session.getAllLogsAsString() ?? '';
+        AppLogger.log(
+          'download',
+          'HLS conversion failed (${code?.getValue()}): '
+          '${logs.length > 800 ? logs.substring(logs.length - 800) : logs}',
+        );
+        throw RedditException(
+          'This HLS video could not be converted to MP4.',
+        );
+      }
+    });
   }
 
   static Future<void> _deleteQuietly(File file) async {

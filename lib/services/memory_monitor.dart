@@ -96,6 +96,7 @@ class MemoryMonitor extends ChangeNotifier {
 
   final List<MemorySnapshot> _history = [];
   Timer? _timer;
+  Timer? _soonTimer;
   Duration _interval = const Duration(seconds: 60);
   bool _foreground = true;
   bool _sampling = false;
@@ -163,6 +164,8 @@ class MemoryMonitor extends ChangeNotifier {
     if (!foreground) {
       _timer?.cancel();
       _timer = null;
+      _soonTimer?.cancel();
+      _soonTimer = null;
       unawaited(sample(reason: 'pause'));
     } else {
       unawaited(sample(reason: 'resume'));
@@ -189,11 +192,32 @@ class MemoryMonitor extends ChangeNotifier {
   }
 
   /// Records the memory right after a release-worthy action, such as closing
-  /// a browser tab or finishing a download.
+  /// a browser tab or finishing a download. Rapid calls (a bulk download
+  /// finishes hundreds of items) collapse into one delayed sample, which keeps
+  /// the debug log readable and lets earlier history survive rotation longer.
   void sampleSoon(String reason) {
-    Timer(const Duration(seconds: 4), () {
+    if (!_foreground) return;
+    _soonTimer?.cancel();
+    _soonTimer = Timer(const Duration(seconds: 4), () {
+      _soonTimer = null;
       unawaited(sample(reason: reason));
     });
+  }
+
+  /// Drops decoded images held by Flutter's image cache. Safe to call on
+  /// Android memory-pressure signals and from the Memory & performance screen.
+  void releaseImageCache({String reason = 'manual'}) {
+    try {
+      final cache = PaintingBinding.instance.imageCache;
+      final before = cache.currentSizeBytes;
+      cache.clear();
+      cache.clearLiveImages();
+      AppLogger.log(
+        'memory',
+        'image cache cleared (${_mb(before)} -> '
+        '${_mb(cache.currentSizeBytes)}) - $reason',
+      );
+    } catch (_) {}
   }
 
   void resetBaseline() {

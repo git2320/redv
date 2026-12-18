@@ -28,6 +28,9 @@ class MediaStore extends ChangeNotifier {
   List<MediaItem> get vaulted =>
       _items.where((e) => e.vaulted).toList(growable: false);
 
+  /// True when a row (including trashed or vaulted media) already uses [path].
+  bool knowsPath(String path) => _items.any((e) => e.path == path);
+
   /// True when a file for the canonical [mediaKey] is already in the library.
   ///
   /// The key is the direct media URL (see `XClient.mediaKey`). Matching on it

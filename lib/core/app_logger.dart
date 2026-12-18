@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import 'config.dart';
+
 /// Small append-only log kept in the app's private storage.
 ///
 /// It is only written when redv is running and can be shared from Settings,
@@ -24,7 +26,7 @@ class AppLogger {
         log('flutter', '${details.exception}\n${details.stack}');
         FlutterError.presentError(details);
       };
-      log('app', 'redv started');
+      log('app', 'redv started (v${AppConfig.version})');
     } catch (_) {
       // Logging must never block startup.
     }
