@@ -7,11 +7,20 @@ import 'dart:convert';
 /// page URL plus the chosen format id in this compact `ytdlp:` link, and the
 /// worker probes again right before downloading.
 class YtdlpLink {
-  const YtdlpLink({required this.pageUrl, this.formatId, this.title});
+  const YtdlpLink({
+    required this.pageUrl,
+    this.formatId,
+    this.title,
+    this.fallbacks = const [],
+  });
 
   final String pageUrl;
   final String? formatId;
   final String? title;
+
+  /// Reddit-hosted copies of the same clip (for example
+  /// `preview.reddit_video_preview`), tried when the source page is gone.
+  final List<String> fallbacks;
 
   static const String scheme = 'ytdlp';
 
@@ -22,6 +31,7 @@ class YtdlpLink {
       'u': pageUrl,
       if (formatId != null && formatId!.isNotEmpty) 'f': formatId,
       if (title != null && title!.isNotEmpty) 't': title,
+      if (fallbacks.isNotEmpty) 'b': fallbacks,
     });
     final encoded = base64Url.encode(utf8.encode(payload)).replaceAll('=', '');
     return '$scheme:$encoded';
@@ -41,10 +51,23 @@ class YtdlpLink {
       if (url is! String || !url.startsWith('http')) return null;
       final format = decoded['f'];
       final title = decoded['t'];
+      final fallbacks = <String>[];
+      final rawFallbacks = decoded['b'];
+      if (rawFallbacks is List) {
+        for (final fallback in rawFallbacks) {
+          if (fallback is! String) continue;
+          final cleaned = fallback.trim();
+          if (!cleaned.startsWith('http') || fallbacks.contains(cleaned)) {
+            continue;
+          }
+          fallbacks.add(cleaned);
+        }
+      }
       return YtdlpLink(
         pageUrl: url,
         formatId: format is String && format.isNotEmpty ? format : null,
         title: title is String && title.isNotEmpty ? title : null,
+        fallbacks: fallbacks,
       );
     } catch (_) {
       return null;

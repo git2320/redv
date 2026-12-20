@@ -1,0 +1,1 @@
+Download saved Reddit posts whose external RedGIFs or Gfycat page is gone by falling back to the Reddit-hosted preview video.

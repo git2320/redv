@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.13.5
+
+### Reddit saved posts
+
+- Dead or unavailable external video/GIF pages (for example deleted RedGIFs or
+  Gfycat links whose provider is gone) now fall back to the Reddit-hosted
+  animated preview or DASH/HLS copy saved with the post, instead of staying
+  failed. Live external pages still download through yt-dlp first.
+- Reddit preview fallbacks are carried inside the queued yt-dlp link, including
+  copies from crosspost parents. Older failed entries are requeued in place
+  with the repaired link so a repaired download does not leave a duplicate
+  failure behind.
+
 ## 1.13.4
 
 ### Reddit saved posts

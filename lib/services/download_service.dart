@@ -203,7 +203,33 @@ class DownloadService extends ChangeNotifier {
           library.knowsMedia(_mediaKey(value))) {
         continue;
       }
-      await queue.add(value, title ?? 'Queued download');
+      final stale = queue.items
+          .where((item) =>
+              _postKey(item.url) == key &&
+              (item.status == QueueStatus.failed ||
+                  item.status == QueueStatus.canceled))
+          .toList();
+      if (stale.isNotEmpty) {
+        // Requeue the failed entry in place with the freshly extracted link,
+        // so repairs (for example a Reddit fallback for a dead external page)
+        // replace the old broken URL without leaving a duplicate failure.
+        final target = stale.first;
+        final keepTitle = title == null ||
+            title.trim().isEmpty ||
+            title == 'Queued download';
+        await queue.update(target.copyWith(
+          url: value,
+          title: keepTitle ? target.title : title,
+          status: QueueStatus.queued,
+          progress: 0,
+          clearError: true,
+        ));
+        for (final extra in stale.skip(1)) {
+          await queue.remove(extra);
+        }
+      } else {
+        await queue.add(value, title ?? 'Queued download');
+      }
       queued++;
     }
     notifyListeners();
@@ -793,15 +819,72 @@ class DownloadService extends ChangeNotifier {
   Future<ResolvedMedia> _resolveYtdlp(String raw) async {
     final link = YtdlpLink.tryParse(raw);
     if (link == null) throw RedditException('This download link is damaged.');
+    Object? failure;
     try {
       final media = await YtdlpService.instance.resolve(link);
-      if (media == null) {
-        throw RedditException('yt-dlp found no downloadable video on that page.');
-      }
-      return media;
-    } on YtdlpException catch (e) {
-      throw RedditException('yt-dlp: ${e.message}');
+      if (media != null) return media;
+      failure = YtdlpException('yt-dlp found no downloadable video on that page.');
+    } catch (e) {
+      failure = e;
     }
+    // The source page may have been deleted (common for RedGIFs/Gfycat).
+    // Reddit often keeps an animated preview or a hosted copy of the clip,
+    // so try those before reporting the item as failed.
+    for (final fallback in link.fallbacks) {
+      try {
+        final media = await _resolveYtdlpFallback(fallback, link.title);
+        if (media != null) return media;
+      } catch (_) {
+        // Try the next Reddit-hosted copy.
+      }
+    }
+    if (failure is YtdlpException) {
+      throw RedditException('yt-dlp: ${failure.message}');
+    }
+    throw failure!;
+  }
+
+  /// Resolves one Reddit-hosted fallback attached to a yt-dlp link.
+  ///
+  /// DASH/HLS manifests are handed to the Reddit resolver so audio is muxed,
+  /// `?format=mp4` preview variants keep the video kind and `.gif` previews
+  /// keep the GIF kind (the download worker picks the matching extension).
+  Future<ResolvedMedia?> _resolveYtdlpFallback(
+    String url,
+    String? title,
+  ) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null || !uri.hasScheme) return null;
+    final host = uri.host.toLowerCase();
+    final path = uri.path.toLowerCase();
+    final format = (uri.queryParameters['format'] ?? '').toLowerCase();
+    final label =
+        title != null && title.trim().isNotEmpty ? title.trim() : 'Reddit video';
+    if (path.endsWith('.mpd') || path.endsWith('.m3u8')) {
+      return reddit.resolve(url);
+    }
+    if (host == 'v.redd.it' || host.endsWith('.v.redd.it')) {
+      return ResolvedMedia(
+        title: label,
+        kind: MediaKind.video,
+        videoUrl: url,
+      );
+    }
+    if (format == 'mp4' || path.endsWith('.mp4')) {
+      return ResolvedMedia(
+        title: label,
+        kind: MediaKind.video,
+        videoUrl: url,
+      );
+    }
+    if (path.endsWith('.gif')) {
+      return ResolvedMedia(
+        title: label,
+        kind: MediaKind.gif,
+        videoUrl: url,
+      );
+    }
+    return reddit.resolve(url);
   }
 
   static DioException _canceled(String url) => DioException(

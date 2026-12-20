@@ -4,7 +4,7 @@ class AppConfig {
 
   static const String appName = 'redv';
   static const String packageId = 'com.redv';
-  static const String version = '1.13.3';
+  static const String version = '1.13.5';
   static const String tagline = 'Your Reddit, X and Pinterest media library';
 
   /// Optional Reddit "installed app" client id. When empty, post resolution

@@ -278,8 +278,14 @@ List<String> savedMediaUrls(Map<String, dynamic> data) {
   // Reddit's thumbnail preview. X/Twitter and Pinterest posts keep their own
   // resolvers, and Reddit links stay plain Reddit links.
   if (urls.isEmpty && externalDestinations.isNotEmpty) {
+    final fallbacks = _externalPreviewFallbacks(data, cleanUrl);
     for (final url in externalDestinations) {
-      final queued = _pageOrYtdlpLink(data, url, hostedVisualPost);
+      final queued = _pageOrYtdlpLink(
+        data,
+        url,
+        hostedVisualPost,
+        fallbacks,
+      );
       if (queued != null) addValue(queued);
     }
   }
@@ -363,6 +369,7 @@ String? _pageOrYtdlpLink(
   Map<String, dynamic> data,
   String url,
   bool hostedVisualPost,
+  List<String> fallbacks,
 ) {
   final uri = Uri.tryParse(url);
   if (uri == null) return null;
@@ -377,7 +384,78 @@ String? _pageOrYtdlpLink(
   final isMediaPage =
       hostedVisualPost || _hasExternalMediaHint(data, host);
   if (!isMediaPage) return null;
-  return YtdlpLink(pageUrl: url).encode();
+  return YtdlpLink(pageUrl: url, fallbacks: fallbacks).encode();
+}
+
+/// Reddit-hosted copies of an external clip that can stand in when the source
+/// page has been deleted or the provider is gone.
+///
+/// `preview.reddit_video_preview` carries a Reddit DASH/HLS video for many
+/// GIF/video links (including crossposts and Gfycat links whose site is dead),
+/// while the preview's animated `mp4`/`gif` variants are direct fallbacks.
+/// Still thumbnails and normal JPEG/PNG preview sources are never included.
+List<String> _externalPreviewFallbacks(
+  Map<String, dynamic> data,
+  String? Function(Object? raw) cleanUrl,
+) {
+  final fallbacks = <String>[];
+  final seen = <String>{};
+
+  bool playable(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return false;
+    final path = uri.path.toLowerCase();
+    if (path.endsWith('.mp4') ||
+        path.endsWith('.webm') ||
+        path.endsWith('.mov') ||
+        path.endsWith('.m3u8') ||
+        path.endsWith('.mpd') ||
+        path.endsWith('.gif')) {
+      return true;
+    }
+    // `v.redd.it/<id>/DASH_720` and `HLS_...` fallbacks have no extension.
+    return (uri.host == 'v.redd.it' || uri.host.endsWith('.v.redd.it')) &&
+        (path.contains('dash_') || path.contains('hls_'));
+  }
+
+  void add(Object? raw) {
+    final url = cleanUrl(raw);
+    if (url == null || !playable(url) || !seen.add(url)) return;
+    fallbacks.add(url);
+  }
+
+  void collect(Map<String, dynamic> post) {
+    final preview = post['preview'];
+    if (preview is! Map) return;
+    final rvp = preview['reddit_video_preview'];
+    if (rvp is Map) {
+      for (final key in ['dash_url', 'hls_url', 'fallback_url']) {
+        add(rvp[key]);
+      }
+    }
+    final images = preview['images'];
+    if (images is List && images.isNotEmpty && images.first is Map) {
+      final variants = (images.first as Map)['variants'];
+      if (variants is Map) {
+        for (final name in ['mp4', 'gif']) {
+          final variant = variants[name];
+          if (variant is Map) {
+            final source = variant['source'];
+            if (source is Map) add(source['url']);
+          }
+        }
+      }
+    }
+  }
+
+  collect(data);
+  final parents = data['crosspost_parent_list'];
+  if (parents is List) {
+    for (final parent in parents) {
+      if (parent is Map) collect(Map<String, dynamic>.from(parent));
+    }
+  }
+  return fallbacks;
 }
 
 bool _isXHost(String host) =>
