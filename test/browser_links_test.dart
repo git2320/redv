@@ -48,6 +48,32 @@ void main() {
       expect(parsed.title, isNull);
     });
 
+    test('keeps Reddit fallback URLs in order', () {
+      const link = YtdlpLink(
+        pageUrl: 'https://www.redgifs.com/watch/deleted',
+        fallbacks: [
+          'https://v.redd.it/abc/DASHPlaylist.mpd',
+          'https://external-preview.redd.it/abc.gif?format=mp4&s=1',
+        ],
+      );
+      final parsed = YtdlpLink.tryParse(link.encode());
+      expect(parsed, isNotNull);
+      expect(parsed!.fallbacks, link.fallbacks);
+    });
+
+    test('drops invalid or duplicate fallback URLs', () {
+      final link = YtdlpLink(
+        pageUrl: 'https://example.com/video',
+        fallbacks: const [
+          'https://v.redd.it/abc/DASHPlaylist.mpd',
+          'not-a-url',
+          'https://v.redd.it/abc/DASHPlaylist.mpd',
+        ],
+      );
+      final parsed = YtdlpLink.tryParse(link.encode());
+      expect(parsed!.fallbacks, ['https://v.redd.it/abc/DASHPlaylist.mpd']);
+    });
+
     test('rejects damaged payloads', () {
       expect(YtdlpLink.tryParse('ytdlp:'), isNull);
       expect(YtdlpLink.tryParse('ytdlp:!!!'), isNull);

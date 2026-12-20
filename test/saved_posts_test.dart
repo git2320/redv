@@ -229,6 +229,101 @@ void main() {
           'https://giphy.com/gifs/funny-cat-abc123');
     });
 
+    test('keeps Reddit-hosted preview fallbacks on a dead external page', () {
+      final urls = savedMediaUrls({
+        'post_hint': 'rich:video',
+        'domain': 'redgifs.com',
+        'url_overridden_by_dest':
+            'https://www.redgifs.com/watch/farflungcleaneastsiberianlaika',
+        'media': {
+          'type': 'redgifs.com',
+          'oembed': {'type': 'video'},
+        },
+        'preview': {
+          'reddit_video_preview': {
+            'dash_url': 'https://v.redd.it/abc/DASHPlaylist.mpd?a=1&amp;b=2',
+            'hls_url': 'https://v.redd.it/abc/HLSPlaylist.m3u8',
+            'fallback_url': 'https://v.redd.it/abc/DASH_1080',
+            'is_gif': true,
+          },
+          'images': [
+            {
+              'source': {'url': 'https://external-preview.redd.it/thumb.jpeg'},
+              'variants': {
+                'gif': {
+                  'source': {
+                    'url': 'https://external-preview.redd.it/abc.gif?s=1',
+                  },
+                },
+                'mp4': {
+                  'source': {
+                    'url':
+                        'https://external-preview.redd.it/abc.gif?format=mp4&s=1',
+                  },
+                },
+              },
+            },
+          ],
+        },
+      });
+      expect(urls, hasLength(1));
+      final link = YtdlpLink.tryParse(urls.single);
+      expect(link, isNotNull);
+      expect(link!.pageUrl,
+          'https://www.redgifs.com/watch/farflungcleaneastsiberianlaika');
+      expect(link.fallbacks, [
+        'https://v.redd.it/abc/DASHPlaylist.mpd?a=1&b=2',
+        'https://v.redd.it/abc/HLSPlaylist.m3u8',
+        'https://v.redd.it/abc/DASH_1080',
+        'https://external-preview.redd.it/abc.gif?format=mp4&s=1',
+        'https://external-preview.redd.it/abc.gif?s=1',
+      ]);
+    });
+
+    test('takes preview fallbacks from a crosspost parent', () {
+      final urls = savedMediaUrls({
+        'post_hint': 'rich:video',
+        'url_overridden_by_dest':
+            'https://redgifs.com/watch/compassionateadventuroushamadryad',
+        'secure_media': {'type': 'redgifs.com'},
+        'crosspost_parent_list': [
+          {
+            'preview': {
+              'reddit_video_preview': {
+                'dash_url': 'https://v.redd.it/parent/DASHPlaylist.mpd',
+              },
+            },
+          },
+        ],
+      });
+      expect(urls, hasLength(1));
+      expect(YtdlpLink.tryParse(urls.single)!.fallbacks,
+          ['https://v.redd.it/parent/DASHPlaylist.mpd']);
+    });
+
+    test('does not treat a still external preview as a fallback', () {
+      final urls = savedMediaUrls({
+        'post_hint': 'rich:video',
+        'url_overridden_by_dest': 'https://www.redgifs.com/watch/deleted',
+        'media': {'type': 'redgifs.com'},
+        'preview': {
+          'images': [
+            {
+              'source': {
+                'url':
+                    'https://external-preview.redd.it/still.jpeg?auto=webp&s=1',
+              },
+              'resolutions': [
+                {'url': 'https://external-preview.redd.it/still.jpeg?width=108'},
+              ],
+            },
+          ],
+        },
+      });
+      expect(urls, hasLength(1));
+      expect(YtdlpLink.tryParse(urls.single)!.fallbacks, isEmpty);
+    });
+
     test('handles gallery image, animated GIF and RedditVideo metadata', () {
       final urls = savedMediaUrls({
         'is_gallery': true,
