@@ -8,7 +8,6 @@ void main() {
         'secure_media': {
           'reddit_video': {
             'fallback_url': 'https://v.redd.it/abc/DASH_720.mp4?source=fallback',
-            'hls_url': 'https://v.redd.it/abc/HLSPlaylist.m3u8',
           },
         },
       });
@@ -45,6 +44,85 @@ void main() {
         'url': 'https://www.reddit.com/gallery/abc',
       });
       expect(urls, ['https://i.redd.it/picture.png']);
+    });
+
+
+    test('prefers the DASH manifest so Reddit videos keep audio', () {
+      final urls = savedMediaUrls({
+        'secure_media': {
+          'reddit_video': {
+            'dash_url': 'https://v.redd.it/abc/DASHPlaylist.mpd?a=1&amp;b=2',
+            'hls_url': 'https://v.redd.it/abc/HLSPlaylist.m3u8?a=1&amp;b=2',
+            'fallback_url': 'https://v.redd.it/abc/DASH_720.mp4?source=fallback',
+          },
+        },
+      });
+      expect(urls, ['https://v.redd.it/abc/DASHPlaylist.mpd?a=1&b=2']);
+    });
+
+    test('falls back to HLS when a video has no DASH manifest', () {
+      final urls = savedMediaUrls({
+        'media': {
+          'reddit_video': {
+            'hls_url': 'https://v.redd.it/abc/HLSPlaylist.m3u8',
+            'fallback_url': 'https://v.redd.it/abc/DASH_480.mp4?source=fallback',
+          },
+        },
+      });
+      expect(urls, ['https://v.redd.it/abc/HLSPlaylist.m3u8']);
+    });
+
+    test('falls back to the largest gallery preview when sources are missing', () {
+      final urls = savedMediaUrls({
+        'media_metadata': {
+          'a': {
+            'status': 'valid',
+            'p': [
+              {'u': 'https://preview.redd.it/a-small.jpg'},
+              {'u': 'https://preview.redd.it/a-large.jpg'},
+            ],
+          },
+          'b': {
+            'status': 'valid',
+            's': {'u': 'https://preview.redd.it/b.jpg'},
+          },
+        },
+      });
+      expect(urls, [
+        'https://preview.redd.it/a-large.jpg',
+        'https://preview.redd.it/b.jpg',
+      ]);
+    });
+
+    test('prefers a crossposted parent gallery over the child preview', () {
+      final urls = savedMediaUrls({
+        'preview': {
+          'images': [
+            {
+              'source': {'url': 'https://preview.redd.it/child-preview.jpg'},
+            },
+          ],
+        },
+        'crosspost_parent_list': [
+          {
+            'is_gallery': true,
+            'media_metadata': {
+              'one': {
+                'status': 'valid',
+                's': {'u': 'https://preview.redd.it/one.jpg'},
+              },
+              'two': {
+                'status': 'valid',
+                's': {'u': 'https://preview.redd.it/two.jpg'},
+              },
+            },
+          },
+        ],
+      });
+      expect(urls, [
+        'https://preview.redd.it/one.jpg',
+        'https://preview.redd.it/two.jpg',
+      ]);
     });
 
     test('falls back to a preview image', () {

@@ -91,6 +91,16 @@ class RedditClient {
     if (url.contains('DASHPlaylist.mpd')) {
       return _resolveDashOnly(url);
     }
+    // Saved-post sync queues Reddit's HLS manifest directly when a video has
+    // no DASH manifest; hand it to the HLS converter instead of treating the
+    // playlist as a v.redd.it page.
+    if (url.toLowerCase().contains('.m3u8')) {
+      return ResolvedMedia(
+        title: 'Reddit video',
+        kind: MediaKind.video,
+        videoUrl: url,
+      );
+    }
     if (LinkParser.isMediaFile(url)) {
       return _direct(url);
     }

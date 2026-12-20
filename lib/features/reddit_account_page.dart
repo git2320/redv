@@ -217,8 +217,9 @@ class _RedditAccountPageState extends State<RedditAccountPage> {
               title: const Text('Auto-download new saved media'),
               subtitle: const Text(
                 'Checks your newest saved posts when redv opens and every 30 '
-                'minutes while it is open. Media already downloaded or queued '
-                'is skipped, so files are never overwritten.',
+                'minutes while it is open, then catches up older saved pages '
+                'until your whole history is covered. Media already downloaded '
+                'or queued is skipped, so files are never overwritten.',
                 style: TextStyle(fontSize: 12),
               ),
               value: settings.autoDownloadSaved,
