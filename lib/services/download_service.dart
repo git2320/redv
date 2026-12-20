@@ -73,6 +73,26 @@ class DownloadService extends ChangeNotifier {
 
   bool get isBusy => _runningIds.isNotEmpty || _pumping;
 
+  /// Reddit media URLs carry changing signed queries and several v.redd.it
+  /// stream paths for the same video. Collapse them to one stable key so a
+  /// saved post is never queued twice after its queue entry is cleared.
+  static String? _redditCanonical(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return null;
+    final host = uri.host.toLowerCase();
+    if (host == 'v.redd.it') {
+      final segments = uri.pathSegments.where((e) => e.isNotEmpty).toList();
+      if (segments.isEmpty) return null;
+      return 'reddit_video:${segments.first}';
+    }
+    if (host == 'i.redd.it' ||
+        host == 'preview.redd.it' ||
+        host == 'external-preview.redd.it') {
+      return '${uri.scheme}://$host${uri.path}';
+    }
+    return null;
+  }
+
   static String _postKey(String url) {
     final value = url.trim();
     final media = MediaLink.tryParse(value);
@@ -81,6 +101,8 @@ class DownloadService extends ChangeNotifier {
     if (ytdlp != null) {
       return 'ytdlp:${ytdlp.pageUrl}#${ytdlp.formatId ?? 'best'}';
     }
+    final reddit = _redditCanonical(value);
+    if (reddit != null) return reddit;
     if (XClient.isXHost(value)) return XClient.postKey(value);
     if (PinterestClient.isPinterestHost(value)) {
       return PinterestClient.pinKey(value);
@@ -101,6 +123,8 @@ class DownloadService extends ChangeNotifier {
     }
     final media = MediaLink.tryParse(value);
     if (media != null) return _mediaKey(media.url);
+    final reddit = _redditCanonical(value);
+    if (reddit != null) return reddit;
     if (PinterestClient.isPinimgHost(value)) {
       return PinterestClient.mediaKey(value);
     }
@@ -131,9 +155,16 @@ class DownloadService extends ChangeNotifier {
     final value = url.trim();
     if (value.isEmpty) return false;
     final key = _postKey(value);
-    return queue.items.any((item) => _postKey(item.url) == key) ||
+    return queue.items.any(
+          (item) =>
+              item.status != QueueStatus.failed &&
+              item.status != QueueStatus.canceled &&
+              _postKey(item.url) == key,
+        ) ||
         library.all.any(
-          (item) => _postKey(item.sourceUrl ?? '') == key,
+          (item) =>
+              _postKey(item.sourceUrl ?? '') == key ||
+              _postKey(item.mediaUrl ?? '') == key,
         );
   }
 

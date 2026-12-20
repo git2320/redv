@@ -11,9 +11,10 @@ import 'reddit_account.dart';
 /// Downloads media from the newest saved Reddit posts automatically.
 ///
 /// It checks when redv opens, when the app returns to the foreground, and every
-/// 30 minutes while the app is open. Only the newest pages are read, so turning
-/// the feature on does not download an entire account history. Media already in
-/// the library or queue is skipped, and downloads always use a fresh filename
+/// 30 minutes while the app is open. New saves are read first, then a few older
+/// saved pages are caught up per check until the whole account history has
+/// been reached. Media already in the library or queue is skipped, failed
+/// downloads are tried again, and downloads always use a fresh filename
 /// instead of overwriting an existing file.
 class SavedAutoSync extends ChangeNotifier with WidgetsBindingObserver {
   SavedAutoSync({
@@ -28,6 +29,7 @@ class SavedAutoSync extends ChangeNotifier with WidgetsBindingObserver {
 
   static const _interval = Duration(minutes: 30);
   static const _pagesPerCheck = 3;
+  static const _olderPagesPerCheck = 2;
 
   Timer? _timer;
   bool _started = false;
@@ -120,6 +122,7 @@ class SavedAutoSync extends ChangeNotifier with WidgetsBindingObserver {
         isKnown: downloads.isKnown,
         maxPages: _pagesPerCheck,
         stopWhenNoNew: true,
+        backfillPages: _olderPagesPerCheck,
       );
       _lastCheck = DateTime.now();
       _lastScanned = report.scanned;

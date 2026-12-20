@@ -74,6 +74,7 @@ Future<void> runSavedSync() async {
     isKnown: downloads.isKnown,
     maxPages: 2,
     stopWhenNoNew: true,
+    backfillPages: 1,
   );
   await downloads.pump();
 }

@@ -158,7 +158,9 @@ class RedditAccount extends ChangeNotifier {
     _usernames.remove(id);
     await _secure.delete(key: _cookieKeyFor(id));
     await _secure.delete(key: _userKeyFor(id));
-    await _secure.delete(key: _seenKeyFor(id));
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_seenKeyFor(id));
+    await prefs.remove(_cursorKeyFor(id));
     if (_activeId == id) {
       _activeId = _cookies.isEmpty ? null : _cookies.keys.first;
     }
@@ -194,6 +196,7 @@ class RedditAccount extends ChangeNotifier {
   String _cookieKeyFor(String id) => 'reddit_cookie_$id';
   String _userKeyFor(String id) => 'reddit_user_$id';
   String _seenKeyFor(String id) => 'reddit_saved_seen_$id';
+  String _cursorKeyFor(String id) => 'reddit_saved_cursor_$id';
 
   Options _authOptions() => Options(headers: {
         'Cookie': cookie ?? '',
@@ -221,14 +224,21 @@ class RedditAccount extends ChangeNotifier {
   ///
   /// [isKnown] lets the caller skip links already in the library or queue.
   /// Set [stopWhenNoNew] for the automatic check: because Reddit lists newest
-  /// saves first, it can stop as soon as a page contains no unseen posts.
-  /// [maxPages] caps how much history one automatic check reads.
+  /// saves first, it can stop as soon as a page contains no new posts and
+  /// nothing had to be queued again. [maxPages] caps how much history one
+  /// automatic check reads.
+  ///
+  /// Every post on a visited page is inspected even when it was seen before,
+  /// so a failed or canceled download can be queued again. When [backfillPages]
+  /// is positive, older saved pages that did not fit in earlier automatic
+  /// checks are resumed from a per-account cursor.
   Future<SavedSyncReport> syncSaved({
     required Future<void> Function(String url, String? title) enqueue,
     required bool Function(String url) isKnown,
     void Function(int scanned, int queued)? onProgress,
     int? maxPages,
     bool stopWhenNoNew = false,
+    int backfillPages = 0,
   }) async {
     if (!connected) throw StateError('Connect your Reddit account first.');
     if (_syncing) throw StateError('A saved-posts sync is already running.');
@@ -240,52 +250,94 @@ class RedditAccount extends ChangeNotifier {
       var scanned = 0;
       var queued = 0;
       var skipped = 0;
-      var pages = 0;
-      String? after;
 
-      while (true) {
-        final page = await _fetchSavedPage(after);
-        final data = (page['data'] as Map?)?.cast<String, dynamic>() ?? const <String, dynamic>{};
-        final children = (data['children'] as List?) ?? const [];
-        var newPostsOnPage = 0;
+      Future<({bool reachedEnd, bool cutByBudget, String? next})> scanFrom(
+        String? startAfter, {
+        int? pageLimit,
+        bool stopAtSeen = false,
+      }) async {
+        var after = startAfter;
+        var pages = 0;
+        while (true) {
+          final page = await _fetchSavedPage(after);
+          final data =
+              (page['data'] as Map?)?.cast<String, dynamic>() ??
+                  const <String, dynamic>{};
+          final children = (data['children'] as List?) ?? const [];
+          var newPostsOnPage = 0;
+          var queuedOnPage = 0;
 
-        for (final raw in children) {
-          if (raw is! Map || raw['kind'] != 't3') continue;
-          final post = (raw['data'] as Map?)?.cast<String, dynamic>();
-          if (post == null) continue;
-          scanned++;
+          for (final raw in children) {
+            if (raw is! Map || raw['kind'] != 't3') continue;
+            final post = (raw['data'] as Map?)?.cast<String, dynamic>();
+            if (post == null) continue;
+            scanned++;
 
-          final id = (post['name'] ?? post['id'])?.toString();
-          final isNew = id == null || !seen.contains(id);
-          if (!isNew) {
-            skipped++;
-            continue;
-          }
-          newPostsOnPage++;
+            final id = (post['name'] ?? post['id'])?.toString();
+            final isNew = id == null || !seen.contains(id);
+            if (isNew) newPostsOnPage++;
 
-          var added = 0;
-          for (final url in savedMediaUrls(post)) {
-            if (isKnown(url)) {
-              skipped++;
-              continue;
+            var added = 0;
+            for (final url in savedMediaUrls(post)) {
+              if (isKnown(url)) {
+                skipped++;
+                continue;
+              }
+              await enqueue(url, post['title'] as String?);
+              added++;
             }
-            await enqueue(url, post['title'] as String?);
-            added++;
+            // Text-only posts are remembered too, so the automatic check can
+            // stop at a page it has already processed. Media failures are
+            // retried because the seen check never hides a post's media.
+            if (id != null) seen.add(id);
+            queued += added;
+            queuedOnPage += added;
+            if (added == 0) skipped++;
           }
-          // Remember text-only posts too, so an automatic check can stop at a
-          // page it has already processed instead of scanning it again.
-          if (id != null) seen.add(id);
-          queued += added;
-          if (added == 0) skipped++;
-        }
 
-        pages++;
-        onProgress?.call(scanned, queued);
-        after = data['after'] as String?;
-        if (after == null || after.isEmpty) break;
-        if (stopWhenNoNew && newPostsOnPage == 0) break;
-        if (maxPages != null && maxPages > 0 && pages >= maxPages) break;
-        await Future<void>.delayed(const Duration(milliseconds: 700));
+          onProgress?.call(scanned, queued);
+          final next = data['after'] as String?;
+          if (next == null || next.isEmpty) {
+            return (reachedEnd: true, cutByBudget: false, next: null);
+          }
+          after = next;
+          pages++;
+          if (stopAtSeen &&
+              stopWhenNoNew &&
+              newPostsOnPage == 0 &&
+              queuedOnPage == 0) {
+            return (reachedEnd: false, cutByBudget: false, next: after);
+          }
+          if (pageLimit != null && pageLimit > 0 && pages >= pageLimit) {
+            return (reachedEnd: false, cutByBudget: true, next: after);
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 700));
+        }
+      }
+
+      final top = await scanFrom(
+        null,
+        pageLimit: maxPages,
+        stopAtSeen: true,
+      );
+      var cursor = await _loadCursor(seenKeyId);
+      if (top.reachedEnd) {
+        cursor = '';
+      } else if (top.next != null && top.next!.isNotEmpty) {
+        if (cursor == null) {
+          cursor = top.next;
+        } else if (cursor.isEmpty && top.cutByBudget) {
+          // More than [maxPages] pages of brand-new saves accumulated since
+          // the last check; continue where this pass stopped next time.
+          cursor = top.next;
+        }
+      }
+      await _saveCursor(seenKeyId, cursor);
+
+      if (backfillPages > 0 && cursor != null && cursor.isNotEmpty) {
+        final older = await scanFrom(cursor, pageLimit: backfillPages);
+        cursor = older.reachedEnd ? '' : (older.next ?? cursor);
+        await _saveCursor(seenKeyId, cursor);
       }
 
       await _saveSeen(seenKeyId, seen);
@@ -339,6 +391,20 @@ class RedditAccount extends ChangeNotifier {
       'Reddit did not return your saved posts (${failures.join(', ')}). '
       'Log in again, or check that Reddit still allows this session.',
     );
+  }
+
+  Future<String?> _loadCursor(String keyId) async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_cursorKeyFor(keyId));
+  }
+
+  Future<void> _saveCursor(String keyId, String? cursor) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (cursor == null) {
+      await prefs.remove(_cursorKeyFor(keyId));
+    } else {
+      await prefs.setString(_cursorKeyFor(keyId), cursor);
+    }
   }
 
   Future<Set<String>> _loadSeen(String keyId) async {

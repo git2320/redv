@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.13.3
+
+### Reddit saved posts
+
+- Automatic saved-post sync now catches up older saved pages over later
+  checks, instead of re-reading only the newest pages forever. **Fetch all
+  saved posts** still scans the whole account immediately.
+- Saved posts are re-checked even after their first sync, so media that failed
+  or was canceled (for example a dropped connection) is queued again instead
+  of being skipped permanently.
+- Reddit videos saved from `/saved` now prefer the DASH manifest, or HLS when
+  DASH is missing, so the audio track is downloaded and muxed instead of
+  saving a silent `fallback_url` video.
+- Crossposted galleries now take every image from the parent post rather than
+  only the child's preview image, and gallery metadata without `is_gallery`
+  or with only preview sizes is handled too.
+- Reddit media URLs are matched by their stable media id/path, ignoring
+  rotating signature queries, so clearing the queue does not re-download the
+  same saved item.
+- Disconnecting an account now also clears its saved-post seen list and
+  backfill cursor.
+
+### Memory diagnostics
+
+- The memory baseline follows the first three minutes of launch warm-up, so a
+  pause/resume sample right after opening the app is not reported as a
+  possible leak while the UI and initial images are still settling.
+
 ## 1.13.2
 
 ### Download reliability

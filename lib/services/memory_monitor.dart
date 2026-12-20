@@ -106,6 +106,7 @@ class MemoryMonitor extends ChangeNotifier {
   int _overThreshold = 0;
   int _lastLeakLogAt = 0;
   DateTime? _lastHeavyWork;
+  DateTime? _startedAt;
 
   MemorySnapshot? _latest;
   FutureOr<Map<String, int>> Function()? _counts;
@@ -153,6 +154,7 @@ class MemoryMonitor extends ChangeNotifier {
     Duration interval = const Duration(seconds: 60),
   }) async {
     _interval = interval;
+    _startedAt = DateTime.now();
     await sample(reason: 'start');
     _schedule();
   }
@@ -291,8 +293,14 @@ class MemoryMonitor extends ChangeNotifier {
       _history.add(snapshot);
       if (_history.length > maxHistory) _history.removeAt(0);
 
+      // The first few minutes after launch allocate Flutter's UI, providers
+      // and initial images. Let the baseline follow that startup warm-up so it
+      // is not mistaken for a leak on a pause/resume sample.
+      final started = _startedAt;
+      final warmingUp = started != null &&
+          DateTime.now().difference(started) < const Duration(minutes: 3);
       final baseline = _baselineRss;
-      if (baseline == null || baseline <= 0) {
+      if (baseline == null || baseline <= 0 || warmingUp) {
         _baselineRss = rss;
       }
       if (rss > _peakRss) _peakRss = rss;
@@ -307,13 +315,13 @@ class MemoryMonitor extends ChangeNotifier {
             'library=$libraryItems history=$historyItems bookmarks=$bookmarks',
       );
 
-      final growth = rss - (baseline ?? rss);
+      final growth = rss - (_baselineRss ?? rss);
       // Downloads, thumbnails and freshly decoded GIFs raise RSS temporarily.
       // Only count quiet idle samples so a burst is not labelled a leak.
       final idle = activeDownloads == 0 &&
           reason != 'download finished' &&
           !_heavyRecently;
-      if (!idle) {
+      if (!idle || warmingUp) {
         _overThreshold = 0;
       } else if (growth > _leakThresholdBytes) {
         _overThreshold++;
@@ -324,7 +332,7 @@ class MemoryMonitor extends ChangeNotifier {
             AppLogger.log(
               'memory',
               'possible leak: rss grew +${_mb(growth)} over baseline '
-                  '(${_mb(baseline ?? rss)} -> ${_mb(rss)}) for '
+                  '(${_mb(_baselineRss ?? rss)} -> ${_mb(rss)}) for '
                   '$_overThreshold idle samples; tabs=$openTabs '
                   'downloads=$activeDownloads library=$libraryItems '
                   'images=${_mb(imageCacheBytes)}',
