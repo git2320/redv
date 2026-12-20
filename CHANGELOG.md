@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.13.4
+
+### Reddit saved posts
+
+- Saved Reddit videos and GIFs are no longer queued as still preview images.
+  Reddit-hosted videos without media metadata still queue their video page, and
+  gallery `RedditVideo` / `AnimatedImage` metadata now keeps DASH/HLS or GIF
+  sources instead of falling back to preview JPGs.
+- External video and GIF pages (YouTube, RedGIFs, Giphy, Imgur, Streamable,
+  etc.) saved on Reddit are queued for the bundled yt-dlp resolver instead of
+  downloading the Reddit thumbnail image.
+- Imgur `.gifv` links now download the direct `.mp4` file rather than the HTML
+  player, and GIF previews recover the original `i.redd.it` GIF when needed.
+- GIFs resolved through yt-dlp keep the GIF media kind; article link previews
+  are no longer downloaded as images.
+
 ## 1.13.3
 
 ### Reddit saved posts

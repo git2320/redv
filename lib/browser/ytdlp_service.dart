@@ -156,16 +156,17 @@ class YtdlpService {
       );
     }
     final audioUrl = audio == null ? null : audio.url;
+    final isGif = choice.format.ext.toLowerCase() == 'gif';
     return ResolvedMedia(
       title: title,
-      kind: MediaKind.video,
+      kind: isGif ? MediaKind.gif : MediaKind.video,
       videoUrl: choice.format.url,
       audioUrl: audioUrl,
       durationMs: info.durationMs,
       width: choice.format.width,
       height: choice.format.height,
       headers: headers,
-      needsConversion: choice.format.isHls,
+      needsConversion: !isGif && choice.format.isHls,
     );
   }
 
