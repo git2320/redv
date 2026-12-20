@@ -195,20 +195,75 @@ class RedditClient {
       final images = <String>[];
       final metadata = post['media_metadata'] as Map<String, dynamic>? ?? {};
       final items = (post['gallery_data'] as Map<String, dynamic>?)?['items'] as List? ?? [];
-      for (final item in items) {
-        final id = (item as Map<String, dynamic>)['media_id'] as String?;
+      for (final rawItem in items) {
+        final id = (rawItem as Map<String, dynamic>)['media_id'] as String?;
         if (id == null) continue;
         final meta = metadata[id] as Map<String, dynamic>?;
-        final source = (meta?['s'] as Map<String, dynamic>?)?['u'] as String?;
+        if (meta == null) continue;
+        final status = meta['status'];
+        if (status != null && status != 'valid') continue;
+        final sizes = meta['s'];
+        final type = meta['e']?.toString();
+        final mime = (meta['m']?.toString() ?? '').toLowerCase();
+        final isGif = type == 'AnimatedImage' ||
+            meta['isGif'] == true ||
+            mime == 'image/gif';
+        final dashRaw = meta['dashUrl'] ?? meta['dash_url'];
+        final hlsRaw = meta['hlsUrl'] ?? meta['hls_url'];
+        final dash = dashRaw is String ? dashRaw : null;
+        final hls = hlsRaw is String ? hlsRaw : null;
+        if (type == 'RedditVideo') {
+          if (dash != null) {
+            final streams = await _resolveDash(_unescape(dash), highest: true);
+            if (streams != null) {
+              return ResolvedMedia(
+                title: title ?? 'Reddit gallery',
+                kind: MediaKind.video,
+                author: author,
+                subreddit: subreddit,
+                videoUrl: streams.video,
+                audioUrl: streams.audio,
+              );
+            }
+          }
+          final mp4 = sizes is Map ? sizes['mp4'] : null;
+          final fallback = hls ?? (mp4 is String ? mp4 : null);
+          if (fallback != null) {
+            return ResolvedMedia(
+              title: title ?? 'Reddit gallery',
+              kind: MediaKind.video,
+              author: author,
+              subreddit: subreddit,
+              videoUrl: _unescape(fallback),
+            );
+          }
+          continue;
+        }
+        String? source;
+        if (sizes is Map) {
+          final gif = sizes['gif'];
+          final mp4 = sizes['mp4'];
+          final sourceValue = sizes['u'];
+          if (isGif) {
+            if (gif is String) source = gif;
+            if (source == null && mp4 is String) source = mp4;
+            if (source == null && mime == 'image/gif') {
+              source = 'https://i.redd.it/$id.gif';
+            }
+          }
+          if (source == null && sourceValue is String) source = sourceValue;
+        }
         if (source != null) images.add(_unescape(source));
       }
       if (images.isNotEmpty) {
+        final allGifs = images.every(LinkParser.isGifFile);
         return ResolvedMedia(
           title: title ?? 'Reddit gallery',
-          kind: MediaKind.image,
+          kind: allGifs ? MediaKind.gif : MediaKind.image,
           author: author,
           subreddit: subreddit,
-          images: images,
+          images: allGifs ? const [] : images,
+          videoUrl: allGifs ? images.first : null,
         );
       }
     }
@@ -217,8 +272,15 @@ class RedditClient {
     final video = (post['secure_media'] as Map<String, dynamic>?)?['reddit_video'] ??
         (post['media'] as Map<String, dynamic>?)?['reddit_video'];
     if (video is Map<String, dynamic>) {
-      final dashUrl = video['dash_url'] as String?;
-      final fallback = (video['fallback_url'] as String?)?.replaceAll('&amp;', '&');
+      final dashUrl = (video['dash_url'] as String?) == null
+          ? null
+          : _unescape(video['dash_url'] as String);
+      final hlsUrl = (video['hls_url'] as String?) == null
+          ? null
+          : _unescape(video['hls_url'] as String);
+      final fallback = (video['fallback_url'] as String?) == null
+          ? null
+          : _unescape(video['fallback_url'] as String);
       final width = (video['width'] as num?)?.toInt() ?? 0;
       final height = (video['height'] as num?)?.toInt() ?? 0;
       final duration = (((video['duration'] as num?)?.toDouble() ?? 0) * 1000).round();
@@ -237,6 +299,19 @@ class RedditClient {
             height: height,
           );
         }
+      }
+      if (hlsUrl != null) {
+        return ResolvedMedia(
+          title: title ?? 'Reddit video',
+          kind: MediaKind.video,
+          author: author,
+          subreddit: subreddit,
+          videoUrl: hlsUrl,
+          needsConversion: true,
+          durationMs: duration,
+          width: width,
+          height: height,
+        );
       }
       if (fallback != null) {
         return ResolvedMedia(
@@ -268,10 +343,13 @@ class RedditClient {
       }
     }
 
+    final isVideoOrGifPost = post['is_video'] == true ||
+        (post['post_hint']?.toString() ?? '').toLowerCase() == 'hosted:video' ||
+        video != null;
     final candidates = <String?>[
       post['url_overridden_by_dest'] as String?,
       post['url'] as String?,
-      previewUrl,
+      if (!isVideoOrGifPost) previewUrl,
     ].whereType<String>().map(_unescape).toList();
 
     for (final candidate in candidates) {
@@ -295,7 +373,8 @@ class RedditClient {
     try {
       final response = await _dio.get<String>(url, options: Options(responseType: ResponseType.plain));
       final html = response.data ?? '';
-      final mpd = RegExp(r'https://v\.redd\.it/[a-z0-9]+/DASHPlaylist\.mpd[^"\\\s]*')
+      final mpd = RegExp(
+              r'https://(?:[a-z0-9-]+\.)?v\.redd\.it/[a-z0-9]+/DASHPlaylist\.mpd[^"\\\s]*')
           .firstMatch(html)
           ?.group(0);
       if (mpd != null) {

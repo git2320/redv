@@ -80,7 +80,7 @@ class DownloadService extends ChangeNotifier {
     final uri = Uri.tryParse(url);
     if (uri == null) return null;
     final host = uri.host.toLowerCase();
-    if (host == 'v.redd.it') {
+    if (host == 'v.redd.it' || host.endsWith('.v.redd.it')) {
       final segments = uri.pathSegments.where((e) => e.isNotEmpty).toList();
       if (segments.isEmpty) return null;
       return 'reddit_video:${segments.first}';

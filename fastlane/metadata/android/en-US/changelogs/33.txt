@@ -1,0 +1,1 @@
+Fix saved Reddit videos and GIFs downloading as images: resolve external video pages with yt-dlp, keep gallery video/GIF sources, and fix Imgur GIFV links.
