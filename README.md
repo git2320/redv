@@ -97,6 +97,8 @@ lib/
 
 Maintained by [Git2320](https://github.com/git2320) · Surat, Gujarat, India.
 
+Contributors: [costaOSS](https://github.com/costaOSS).
+
 ## Legal
 
 redv is not affiliated with Reddit or X. Download only media you have the right
