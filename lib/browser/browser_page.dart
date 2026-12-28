@@ -298,9 +298,9 @@ class _BrowserPageState extends State<BrowserPage> {
           : tab.title.trim(),
     );
     final added = await context.read<DownloadService>().enqueue(
-          link.encode(),
-          title: link.title,
-        );
+      link.encode(),
+      title: link.title,
+    );
     if (!mounted) return;
     if (identical(tab, _tab)) {
       showSnack(
@@ -367,8 +367,9 @@ class _BrowserPageState extends State<BrowserPage> {
     tab.probeTimer = Timer(const Duration(milliseconds: 1600), () {
       if (!mounted || tab.closed) return;
       if (tab.url != url) return;
-      final hasMedia = tab.media.values
-          .any((kind) => kind == 'video' || kind == 'audio');
+      final hasMedia = tab.media.values.any(
+        (kind) => kind == 'video' || kind == 'audio',
+      );
       if (!_looksLikeVideoPage(url) && !hasMedia) return;
       unawaited(_probe(tab: tab, url: url, silent: true));
     });
@@ -416,7 +417,11 @@ class _BrowserPageState extends State<BrowserPage> {
     return videoSites.any((site) => host == site || host.endsWith('.$site'));
   }
 
-  Future<void> _probe({_BrowserTab? tab, String? url, bool silent = false}) async {
+  Future<void> _probe({
+    _BrowserTab? tab,
+    String? url,
+    bool silent = false,
+  }) async {
     final owner = tab ?? _tab;
     final target = url ?? owner.url;
     if (!target.startsWith('http')) {
@@ -429,8 +434,7 @@ class _BrowserPageState extends State<BrowserPage> {
       owner.probeError = null;
     });
     try {
-      final info =
-          await YtdlpService.instance.probe(target, refresh: !silent);
+      final info = await YtdlpService.instance.probe(target, refresh: !silent);
       if (!mounted || owner.closed || owner.url != target) return;
       setState(() => owner.info = info);
     } catch (e) {
@@ -458,9 +462,9 @@ class _BrowserPageState extends State<BrowserPage> {
       choice.label,
     ].join(' · ');
     final added = await context.read<DownloadService>().enqueue(
-          link.encode(),
-          title: title,
-        );
+      link.encode(),
+      title: title,
+    );
     if (!mounted) return;
     showSnack(
       context,
@@ -468,11 +472,7 @@ class _BrowserPageState extends State<BrowserPage> {
     );
   }
 
-  Future<void> _downloadMedia(
-    _BrowserTab tab,
-    String url,
-    String kind,
-  ) async {
+  Future<void> _downloadMedia(_BrowserTab tab, String url, String kind) async {
     final link = MediaLink(
       url: url,
       kind: kind,
@@ -480,9 +480,9 @@ class _BrowserPageState extends State<BrowserPage> {
       title: tab.title.isEmpty ? _hostOf(tab.url) : tab.title,
     );
     final added = await context.read<DownloadService>().enqueue(
-          link.encode(),
-          title: link.title,
-        );
+      link.encode(),
+      title: link.title,
+    );
     if (!mounted) return;
     showSnack(
       context,
@@ -534,11 +534,13 @@ class _BrowserPageState extends State<BrowserPage> {
   Future<void> _toggleBookmark() async {
     final tab = _tab;
     if (!tab.url.startsWith('http')) return;
-    final title = tab.title.trim().isEmpty ? _hostOf(tab.url) : tab.title.trim();
+    final title = tab.title.trim().isEmpty
+        ? _hostOf(tab.url)
+        : tab.title.trim();
     final added = await context.read<BrowserStore>().toggleBookmark(
-          tab.url,
-          title,
-        );
+      tab.url,
+      title,
+    );
     if (!mounted) return;
     showSnack(context, added ? 'Bookmark saved' : 'Bookmark removed');
   }
@@ -603,10 +605,7 @@ class _BrowserPageState extends State<BrowserPage> {
 
   Future<void> _addTab({String? url}) async {
     if (_tabs.length >= _maxTabs) {
-      showSnack(
-        context,
-        'Close a tab first (up to $_maxTabs open at once).',
-      );
+      showSnack(context, 'Close a tab first (up to $_maxTabs open at once).');
       return;
     }
     final tab = _createTab();
@@ -727,8 +726,9 @@ class _BrowserPageState extends State<BrowserPage> {
                           tooltip: 'Close tab',
                           onPressed: _tabs.length == 1
                               ? null
-                              : () => Navigator.of(sheetContext)
-                                  .pop(_CloseTabRequest(tab)),
+                              : () => Navigator.of(
+                                  sheetContext,
+                                ).pop(_CloseTabRequest(tab)),
                           icon: const Icon(Icons.close_rounded),
                         ),
                       );
@@ -783,9 +783,7 @@ class _BrowserPageState extends State<BrowserPage> {
         return;
       case 'share':
         if (_tab.url.isNotEmpty) {
-          await SharePlus.instance.share(
-            ShareParams(text: _tab.url),
-          );
+          await SharePlus.instance.share(ShareParams(text: _tab.url));
         }
         return;
       case 'copy':
@@ -867,14 +865,14 @@ class _BrowserPageState extends State<BrowserPage> {
           children: [
             IconButton(
               tooltip: 'Back',
-              onPressed:
-                  tab.canGoBack ? () => tab.controller.goBack() : null,
+              onPressed: tab.canGoBack ? () => tab.controller.goBack() : null,
               icon: const Icon(Icons.arrow_back_rounded),
             ),
             IconButton(
               tooltip: 'Forward',
-              onPressed:
-                  tab.canGoForward ? () => tab.controller.goForward() : null,
+              onPressed: tab.canGoForward
+                  ? () => tab.controller.goForward()
+                  : null,
               icon: const Icon(Icons.arrow_forward_rounded),
             ),
             Expanded(
@@ -888,8 +886,7 @@ class _BrowserPageState extends State<BrowserPage> {
                   hintText: 'Search or enter address',
                   isDense: true,
                   prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                  suffixIconConstraints:
-                      const BoxConstraints(minHeight: 36),
+                  suffixIconConstraints: const BoxConstraints(minHeight: 36),
                   suffixIcon: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -936,10 +933,7 @@ class _BrowserPageState extends State<BrowserPage> {
             PopupMenuButton<String>(
               onSelected: _openMenu,
               itemBuilder: (context) => [
-                const PopupMenuItem(
-                  value: 'newtab',
-                  child: Text('New tab'),
-                ),
+                const PopupMenuItem(value: 'newtab', child: Text('New tab')),
                 PopupMenuItem(
                   value: 'tabs',
                   child: Text('Tabs (${_tabs.length})'),
@@ -970,14 +964,8 @@ class _BrowserPageState extends State<BrowserPage> {
                   checked: settings.blockAds,
                   child: const Text('Block ads & pop-ups'),
                 ),
-                const PopupMenuItem(
-                  value: 'share',
-                  child: Text('Share link'),
-                ),
-                const PopupMenuItem(
-                  value: 'copy',
-                  child: Text('Copy link'),
-                ),
+                const PopupMenuItem(value: 'share', child: Text('Share link')),
+                const PopupMenuItem(value: 'copy', child: Text('Copy link')),
                 const PopupMenuItem(
                   value: 'external',
                   child: Text('Open in external browser'),
@@ -1140,15 +1128,17 @@ class _BrowserBar extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.75),
+                      color: theme.colorScheme.onSurface.withValues(
+                        alpha: 0.75,
+                      ),
                     ),
                   ),
                   Text(
                     probing
                         ? 'yt-dlp is reading this page…'
                         : videoCount > 0
-                            ? '$videoCount videos or tracks found'
-                            : 'Tap Videos to find media',
+                        ? '$videoCount videos or tracks found'
+                        : 'Tap Videos to find media',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -1332,10 +1322,7 @@ class _StartPanel extends StatelessWidget {
               'music videos',
               'cats',
             ])
-              ActionChip(
-                label: Text(term),
-                onPressed: () => onSearch(term),
-              ),
+              ActionChip(label: Text(term), onPressed: () => onSearch(term)),
           ],
         ),
         const SizedBox(height: 28),
@@ -1367,6 +1354,7 @@ class _StartPanel extends StatelessWidget {
     );
   }
 }
+
 class _SiteTile extends StatelessWidget {
   const _SiteTile({
     required this.label,
@@ -1434,7 +1422,7 @@ class _MediaSheet extends StatefulWidget {
   final String? probeError;
   final void Function(YtdlpInfo? info) onInfo;
   final Future<void> Function(YtdlpInfo info, YtdlpChoice choice)
-      onDownloadYtdlp;
+  onDownloadYtdlp;
   final Future<void> Function(String url, String kind) onDownloadMedia;
 
   @override
@@ -1463,8 +1451,10 @@ class _MediaSheetState extends State<_MediaSheet> {
       _error = null;
     });
     try {
-      final info = await YtdlpService.instance
-          .probe(widget.pageUrl, refresh: _info != null);
+      final info = await YtdlpService.instance.probe(
+        widget.pageUrl,
+        refresh: _info != null,
+      );
       if (!mounted) return;
       setState(() => _info = info);
       widget.onInfo(info);
@@ -1528,14 +1518,15 @@ class _MediaSheetState extends State<_MediaSheet> {
                         info != null && info.title.isNotEmpty
                             ? info.title
                             : (widget.pageTitle.isEmpty
-                                ? (Uri.tryParse(widget.pageUrl)?.host ?? '')
-                                : widget.pageTitle),
+                                  ? (Uri.tryParse(widget.pageUrl)?.host ?? '')
+                                  : widget.pageTitle),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 12,
-                          color: theme.colorScheme.onSurface
-                              .withValues(alpha: 0.6),
+                          color: theme.colorScheme.onSurface.withValues(
+                            alpha: 0.6,
+                          ),
                         ),
                       ),
                     ],
@@ -1577,8 +1568,9 @@ class _MediaSheetState extends State<_MediaSheet> {
                         style: TextStyle(
                           fontSize: 13,
                           height: 1.5,
-                          color:
-                              theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                          color: theme.colorScheme.onSurface.withValues(
+                            alpha: 0.6,
+                          ),
                         ),
                       ),
                     ),
@@ -1690,13 +1682,11 @@ class _MediaSheetState extends State<_MediaSheet> {
         : url;
     return ListTile(
       dense: true,
-      leading: Icon(
-        switch (kind) {
-          'image' => Icons.image_outlined,
-          'audio' => Icons.audiotrack_rounded,
-          _ => Icons.movie_outlined,
-        },
-      ),
+      leading: Icon(switch (kind) {
+        'image' => Icons.image_outlined,
+        'audio' => Icons.audiotrack_rounded,
+        _ => Icons.movie_outlined,
+      }),
       title: Text(
         name.isEmpty ? host : name,
         maxLines: 1,

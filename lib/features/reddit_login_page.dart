@@ -31,11 +31,13 @@ class _RedditLoginPageState extends State<RedditLoginPage> {
         'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 '
         '(KHTML, like Gecko) Chrome/122.0.0.0 Mobile Safari/537.36',
       )
-      ..setNavigationDelegate(NavigationDelegate(
-        onProgress: (value) {
-          if (mounted) setState(() => _progress = value);
-        },
-      ))
+      ..setNavigationDelegate(
+        NavigationDelegate(
+          onProgress: (value) {
+            if (mounted) setState(() => _progress = value);
+          },
+        ),
+      )
       ..loadRequest(Uri.parse('https://www.reddit.com/login/'));
   }
 
@@ -43,12 +45,16 @@ class _RedditLoginPageState extends State<RedditLoginPage> {
     if (_checking) return;
     setState(() => _checking = true);
     try {
-      final cookies = await WebViewCookieManager()
-          .getCookies(domain: Uri.parse('https://www.reddit.com'));
+      final cookies = await WebViewCookieManager().getCookies(
+        domain: Uri.parse('https://www.reddit.com'),
+      );
       final session = cookies.where((c) => c.name == 'reddit_session').toList();
       if (session.isEmpty) {
         if (mounted) {
-          showSnack(context, 'Log in to Reddit first, then tap "I have logged in".');
+          showSnack(
+            context,
+            'Log in to Reddit first, then tap "I have logged in".',
+          );
         }
         return;
       }
@@ -92,7 +98,9 @@ class _RedditLoginPageState extends State<RedditLoginPage> {
                     style: TextStyle(
                       fontSize: 11,
                       height: 1.4,
-                      color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.onSurface.withValues(alpha: 0.6),
                     ),
                     textAlign: TextAlign.center,
                   ),

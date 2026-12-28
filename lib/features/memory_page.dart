@@ -83,8 +83,9 @@ class MemoryPage extends StatelessWidget {
                         _MetricRow(
                           label: 'Low memory flag',
                           value: latest.lowMemory ? 'Yes' : 'No',
-                          valueColor:
-                              latest.lowMemory ? theme.colorScheme.error : null,
+                          valueColor: latest.lowMemory
+                              ? theme.colorScheme.error
+                              : null,
                         ),
                         const Divider(height: 24),
                         _MetricRow(
@@ -119,8 +120,9 @@ class MemoryPage extends StatelessWidget {
                           '${TimeOfDay.fromDateTime(latest.at).format(context)}',
                           style: TextStyle(
                             fontSize: 11,
-                            color: theme.colorScheme.onSurface
-                                .withValues(alpha: 0.55),
+                            color: theme.colorScheme.onSurface.withValues(
+                              alpha: 0.55,
+                            ),
                           ),
                         ),
                       ],
@@ -231,11 +233,7 @@ class MemoryPage extends StatelessWidget {
 }
 
 class _MetricRow extends StatelessWidget {
-  const _MetricRow({
-    required this.label,
-    required this.value,
-    this.valueColor,
-  });
+  const _MetricRow({required this.label, required this.value, this.valueColor});
 
   final String label;
   final String value;

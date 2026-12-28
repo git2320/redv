@@ -72,8 +72,8 @@ class _AddLinkFormState extends State<_AddLinkForm> {
     final message = count == 0
         ? l.t('already_saved')
         : count == 1
-            ? l.t('download_started')
-            : '$count links added to the queue';
+        ? l.t('download_started')
+        : '$count links added to the queue';
     showSnack(widget.parentContext, message);
   }
 
@@ -85,11 +85,19 @@ class _AddLinkFormState extends State<_AddLinkForm> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(l.t('add_link_title'), style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+        Text(
+          l.t('add_link_title'),
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
+        ),
         const SizedBox(height: 4),
         Text(
           l.t('paste_link'),
-          style: TextStyle(fontSize: 13, color: theme.colorScheme.onSurface.withValues(alpha: 0.6)),
+          style: TextStyle(
+            fontSize: 13,
+            color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+          ),
         ),
         const SizedBox(height: 16),
         TextField(
@@ -115,7 +123,11 @@ class _AddLinkFormState extends State<_AddLinkForm> {
           child: FilledButton.icon(
             onPressed: _busy ? null : _submit,
             icon: _busy
-                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
                 : const Icon(Icons.download_rounded),
             label: Text(_busy ? '…' : l.t('download')),
           ),
@@ -123,7 +135,11 @@ class _AddLinkFormState extends State<_AddLinkForm> {
         const SizedBox(height: 10),
         Text(
           l.t('sunset_body'),
-          style: TextStyle(fontSize: 11, height: 1.4, color: theme.colorScheme.onSurface.withValues(alpha: 0.5)),
+          style: TextStyle(
+            fontSize: 11,
+            height: 1.4,
+            color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+          ),
         ),
       ],
     );

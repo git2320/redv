@@ -8,7 +8,8 @@ void main() {
       final urls = savedMediaUrls({
         'secure_media': {
           'reddit_video': {
-            'fallback_url': 'https://v.redd.it/abc/DASH_720.mp4?source=fallback',
+            'fallback_url':
+                'https://v.redd.it/abc/DASH_720.mp4?source=fallback',
           },
         },
       });
@@ -29,7 +30,10 @@ void main() {
           },
           'three': {
             'status': 'valid',
-            's': {'gif': 'https://i.redd.it/three.gif', 'u': 'https://i.redd.it/three.jpg'},
+            's': {
+              'gif': 'https://i.redd.it/three.gif',
+              'u': 'https://i.redd.it/three.jpg',
+            },
           },
           'four': {
             'status': 'valid',
@@ -55,14 +59,14 @@ void main() {
       expect(urls, ['https://i.redd.it/picture.png']);
     });
 
-
     test('prefers the DASH manifest so Reddit videos keep audio', () {
       final urls = savedMediaUrls({
         'secure_media': {
           'reddit_video': {
             'dash_url': 'https://v.redd.it/abc/DASHPlaylist.mpd?a=1&amp;b=2',
             'hls_url': 'https://v.redd.it/abc/HLSPlaylist.m3u8?a=1&amp;b=2',
-            'fallback_url': 'https://v.redd.it/abc/DASH_720.mp4?source=fallback',
+            'fallback_url':
+                'https://v.redd.it/abc/DASH_720.mp4?source=fallback',
           },
         },
       });
@@ -74,34 +78,38 @@ void main() {
         'media': {
           'reddit_video': {
             'hls_url': 'https://v.redd.it/abc/HLSPlaylist.m3u8',
-            'fallback_url': 'https://v.redd.it/abc/DASH_480.mp4?source=fallback',
+            'fallback_url':
+                'https://v.redd.it/abc/DASH_480.mp4?source=fallback',
           },
         },
       });
       expect(urls, ['https://v.redd.it/abc/HLSPlaylist.m3u8']);
     });
 
-    test('falls back to the largest gallery preview when sources are missing', () {
-      final urls = savedMediaUrls({
-        'media_metadata': {
-          'a': {
-            'status': 'valid',
-            'p': [
-              {'u': 'https://preview.redd.it/a-small.jpg'},
-              {'u': 'https://preview.redd.it/a-large.jpg'},
-            ],
+    test(
+      'falls back to the largest gallery preview when sources are missing',
+      () {
+        final urls = savedMediaUrls({
+          'media_metadata': {
+            'a': {
+              'status': 'valid',
+              'p': [
+                {'u': 'https://preview.redd.it/a-small.jpg'},
+                {'u': 'https://preview.redd.it/a-large.jpg'},
+              ],
+            },
+            'b': {
+              'status': 'valid',
+              's': {'u': 'https://preview.redd.it/b.jpg'},
+            },
           },
-          'b': {
-            'status': 'valid',
-            's': {'u': 'https://preview.redd.it/b.jpg'},
-          },
-        },
-      });
-      expect(urls, [
-        'https://preview.redd.it/a-large.jpg',
-        'https://preview.redd.it/b.jpg',
-      ]);
-    });
+        });
+        expect(urls, [
+          'https://preview.redd.it/a-large.jpg',
+          'https://preview.redd.it/b.jpg',
+        ]);
+      },
+    );
 
     test('prefers a crossposted parent gallery over the child preview', () {
       final urls = savedMediaUrls({
@@ -139,7 +147,9 @@ void main() {
         'preview': {
           'images': [
             {
-              'source': {'url': 'https://preview.redd.it/x.jpg?width=640&amp;s=abc'},
+              'source': {
+                'url': 'https://preview.redd.it/x.jpg?width=640&amp;s=abc',
+              },
             },
           ],
         },
@@ -152,14 +162,15 @@ void main() {
         'crosspost_parent_list': [
           {
             'secure_media': {
-              'reddit_video': {'fallback_url': 'https://v.redd.it/xyz/DASH_480.mp4'},
+              'reddit_video': {
+                'fallback_url': 'https://v.redd.it/xyz/DASH_480.mp4',
+              },
             },
           },
         ],
       });
       expect(urls, ['https://v.redd.it/xyz/DASH_480.mp4']);
     });
-
 
     test('keeps a Reddit video and ignores its preview image', () {
       final urls = savedMediaUrls({
@@ -193,7 +204,8 @@ void main() {
           'type': 'youtube.com',
           'oembed': {
             'provider_name': 'YouTube',
-            'html': '<iframe src="https://www.youtube.com/embed/MVdG6kSa_-A"></iframe>',
+            'html':
+                '<iframe src="https://www.youtube.com/embed/MVdG6kSa_-A"></iframe>',
           },
         },
         'preview': {
@@ -225,8 +237,10 @@ void main() {
         },
       });
       expect(urls, hasLength(1));
-      expect(YtdlpLink.tryParse(urls.single)?.pageUrl,
-          'https://giphy.com/gifs/funny-cat-abc123');
+      expect(
+        YtdlpLink.tryParse(urls.single)?.pageUrl,
+        'https://giphy.com/gifs/funny-cat-abc123',
+      );
     });
 
     test('keeps Reddit-hosted preview fallbacks on a dead external page', () {
@@ -269,8 +283,10 @@ void main() {
       expect(urls, hasLength(1));
       final link = YtdlpLink.tryParse(urls.single);
       expect(link, isNotNull);
-      expect(link!.pageUrl,
-          'https://www.redgifs.com/watch/farflungcleaneastsiberianlaika');
+      expect(
+        link!.pageUrl,
+        'https://www.redgifs.com/watch/farflungcleaneastsiberianlaika',
+      );
       expect(link.fallbacks, [
         'https://v.redd.it/abc/DASHPlaylist.mpd?a=1&b=2',
         'https://v.redd.it/abc/HLSPlaylist.m3u8',
@@ -297,8 +313,9 @@ void main() {
         ],
       });
       expect(urls, hasLength(1));
-      expect(YtdlpLink.tryParse(urls.single)!.fallbacks,
-          ['https://v.redd.it/parent/DASHPlaylist.mpd']);
+      expect(YtdlpLink.tryParse(urls.single)!.fallbacks, [
+        'https://v.redd.it/parent/DASHPlaylist.mpd',
+      ]);
     });
 
     test('does not treat a still external preview as a fallback', () {
@@ -314,7 +331,10 @@ void main() {
                     'https://external-preview.redd.it/still.jpeg?auto=webp&s=1',
               },
               'resolutions': [
-                {'url': 'https://external-preview.redd.it/still.jpeg?width=108'},
+                {
+                  'url':
+                      'https://external-preview.redd.it/still.jpeg?width=108',
+                },
               ],
             },
           ],
@@ -424,7 +444,8 @@ void main() {
 
     test('downloads a crossposted video instead of its preview image', () {
       final urls = savedMediaUrls({
-        'url_overridden_by_dest': 'https://www.reddit.com/r/videos/comments/abc/clip/',
+        'url_overridden_by_dest':
+            'https://www.reddit.com/r/videos/comments/abc/clip/',
         'preview': {
           'images': [
             {
@@ -441,8 +462,10 @@ void main() {
         ],
       });
       expect(urls, hasLength(1));
-      expect(YtdlpLink.tryParse(urls.single)?.pageUrl,
-          'https://streamable.com/abc123');
+      expect(
+        YtdlpLink.tryParse(urls.single)?.pageUrl,
+        'https://streamable.com/abc123',
+      );
     });
 
     test('does not queue a plain Reddit link post', () {
@@ -452,7 +475,9 @@ void main() {
         'preview': {
           'images': [
             {
-              'source': {'url': 'https://external-preview.redd.it/subreddit.jpg'},
+              'source': {
+                'url': 'https://external-preview.redd.it/subreddit.jpg',
+              },
             },
           ],
         },
@@ -474,7 +499,6 @@ void main() {
       });
       expect(urls, isEmpty);
     });
-
 
     test('turns an imgur gifv link into the direct mp4 file', () {
       final urls = savedMediaUrls({

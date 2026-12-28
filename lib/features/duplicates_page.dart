@@ -30,9 +30,9 @@ class _DuplicatesPageState extends State<DuplicatesPage> {
 
   /// One copy in every group is kept, so these are the removable extras.
   List<MediaItem> get _extras => [
-        for (final group in _groups)
-          for (var i = 1; i < group.length; i++) group[i],
-      ];
+    for (final group in _groups)
+      for (var i = 1; i < group.length; i++) group[i],
+  ];
 
   bool get _allSelected =>
       _extras.isNotEmpty && _extras.every((e) => _removeIds.contains(e.id));
@@ -129,14 +129,21 @@ class _DuplicatesPageState extends State<DuplicatesPage> {
           'each group is kept.',
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Remove')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Remove'),
+          ),
         ],
       ),
     );
     if (confirmed != true) return;
     final store = context.read<MediaStore>();
-    for (final item in store.all.where((e) => _removeIds.contains(e.id)).toList()) {
+    for (final item
+        in store.all.where((e) => _removeIds.contains(e.id)).toList()) {
       await store.moveToTrash(item);
     }
     _removeIds.clear();
@@ -156,7 +163,9 @@ class _DuplicatesPageState extends State<DuplicatesPage> {
               tooltip: _allSelected ? 'Deselect all' : 'Select all duplicates',
               onPressed: _toggleSelectAll,
               icon: Icon(
-                _allSelected ? Icons.deselect_rounded : Icons.select_all_rounded,
+                _allSelected
+                    ? Icons.deselect_rounded
+                    : Icons.select_all_rounded,
               ),
             ),
             IconButton(
@@ -188,88 +197,92 @@ class _DuplicatesPageState extends State<DuplicatesPage> {
               ),
             )
           : _groups.isEmpty
-              ? Center(
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(32),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.content_copy_outlined,
+                      size: 48,
+                      color: theme.colorScheme.primary,
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      _total == 0
+                          ? 'Scan your library to find duplicates.'
+                          : 'No duplicates found.',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton.icon(
+                      onPressed: _scan,
+                      icon: const Icon(Icons.search_rounded),
+                      label: const Text('Scan library'),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : ListView.builder(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 90),
+              itemCount: _groups.length + 1,
+              itemBuilder: (context, index) {
+                if (index == 0) {
+                  return Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+                    child: Text(
+                      '${_extras.length} duplicate file(s) in '
+                      '${_groups.length} group(s) · '
+                      '${_removeIds.length} selected',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.7,
+                        ),
+                      ),
+                    ),
+                  );
+                }
+                final group = _groups[index - 1];
+                final selected = group
+                    .skip(1)
+                    .every((e) => _removeIds.contains(e.id));
+                return Card(
                   child: Padding(
-                    padding: const EdgeInsets.all(32),
+                    padding: const EdgeInsets.all(12),
                     child: Column(
-                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(Icons.content_copy_outlined,
-                            size: 48, color: theme.colorScheme.primary),
-                        const SizedBox(height: 16),
-                        Text(
-                          _total == 0 ? 'Scan your library to find duplicates.' : 'No duplicates found.',
-                          textAlign: TextAlign.center,
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${group.length} copies · '
+                                '${formatBytes(group.first.sizeBytes)}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: selected
+                                  ? () => _clearGroup(group)
+                                  : () => _selectGroup(group),
+                              child: Text(selected ? 'Deselect' : 'Select all'),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 16),
-                        FilledButton.icon(
-                          onPressed: _scan,
-                          icon: const Icon(Icons.search_rounded),
-                          label: const Text('Scan library'),
-                        ),
+                        const SizedBox(height: 4),
+                        for (var i = 0; i < group.length; i++)
+                          _row(group[i], keep: i == 0),
                       ],
                     ),
                   ),
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 90),
-                  itemCount: _groups.length + 1,
-                  itemBuilder: (context, index) {
-                    if (index == 0) {
-                      return Padding(
-                        padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
-                        child: Text(
-                          '${_extras.length} duplicate file(s) in '
-                          '${_groups.length} group(s) · '
-                          '${_removeIds.length} selected',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: theme.colorScheme.onSurface
-                                .withValues(alpha: 0.7),
-                          ),
-                        ),
-                      );
-                    }
-                    final group = _groups[index - 1];
-                    final selected = group
-                        .skip(1)
-                        .every((e) => _removeIds.contains(e.id));
-                    return Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    '${group.length} copies · '
-                                    '${formatBytes(group.first.sizeBytes)}',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                                TextButton(
-                                  onPressed: selected
-                                      ? () => _clearGroup(group)
-                                      : () => _selectGroup(group),
-                                  child: Text(
-                                    selected ? 'Deselect' : 'Select all',
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            for (var i = 0; i < group.length; i++)
-                              _row(group[i], keep: i == 0),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
+                );
+              },
+            ),
       floatingActionButton: _scanning
           ? null
           : FloatingActionButton.extended(
@@ -283,7 +296,11 @@ class _DuplicatesPageState extends State<DuplicatesPage> {
   Widget _row(MediaItem item, {required bool keep}) {
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      leading: SizedBox(width: 44, height: 44, child: MediaThumb(item: item, showBadge: false)),
+      leading: SizedBox(
+        width: 44,
+        height: 44,
+        child: MediaThumb(item: item, showBadge: false),
+      ),
       title: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text(keep ? 'Keep this copy' : formatDate(item.createdAt)),
       trailing: keep

@@ -76,7 +76,8 @@ class VaultService extends ChangeNotifier {
   bool get hasPin => (_prefs?.getString(_prefsPinHash) ?? '').isNotEmpty;
   bool get hasDecoyPin => (_prefs?.getString(_prefsDecoyHash) ?? '').isNotEmpty;
 
-  String _hash(String salt, String pin) => sha256.convert(utf8.encode('$salt:$pin')).toString();
+  String _hash(String salt, String pin) =>
+      sha256.convert(utf8.encode('$salt:$pin')).toString();
 
   Future<void> setPin(String pin, {bool decoy = false}) async {
     final salt = base64Encode(enc.IV.fromSecureRandom(16).bytes);
@@ -215,7 +216,10 @@ class VaultService extends ChangeNotifier {
     if (oldThumb != null) {
       final tf = File(oldThumb);
       if (await tf.exists()) {
-        thumb = p.join(_thumbDir!, '${item.id ?? DateTime.now().microsecondsSinceEpoch}.jpg');
+        thumb = p.join(
+          _thumbDir!,
+          '${item.id ?? DateTime.now().microsecondsSinceEpoch}.jpg',
+        );
         await tf.copy(thumb);
       }
     }
@@ -236,7 +240,9 @@ class VaultService extends ChangeNotifier {
     var ok = false;
     try {
       final magicBytes = await raf.read(4);
-      final magic = magicBytes.length == 4 ? String.fromCharCodes(magicBytes) : '';
+      final magic = magicBytes.length == 4
+          ? String.fromCharCodes(magicBytes)
+          : '';
       if (magic == 'RVL2') {
         while (true) {
           final header = await raf.read(4);
@@ -248,7 +254,12 @@ class VaultService extends ChangeNotifier {
           if (payload.length != len) throw Exception('Truncated vault chunk');
           final iv = enc.IV(Uint8List.fromList(payload.sublist(0, 12)));
           final cipher = payload.sublist(12);
-          sink.add(encrypter.decryptBytes(enc.Encrypted(Uint8List.fromList(cipher)), iv: iv));
+          sink.add(
+            encrypter.decryptBytes(
+              enc.Encrypted(Uint8List.fromList(cipher)),
+              iv: iv,
+            ),
+          );
         }
       } else if (magic == 'RVL1') {
         final rest = await raf.read((await raf.length()) - 4);
@@ -256,7 +267,12 @@ class VaultService extends ChangeNotifier {
         final ivLen = rest[0];
         final iv = enc.IV(Uint8List.fromList(rest.sublist(1, 1 + ivLen)));
         final cipher = rest.sublist(1 + ivLen);
-        sink.add(encrypter.decryptBytes(enc.Encrypted(Uint8List.fromList(cipher)), iv: iv));
+        sink.add(
+          encrypter.decryptBytes(
+            enc.Encrypted(Uint8List.fromList(cipher)),
+            iv: iv,
+          ),
+        );
       } else {
         throw Exception('Not a vault blob (bad magic)');
       }
@@ -296,7 +312,9 @@ class VaultService extends ChangeNotifier {
 
   /// Decrypts a vault item to a throwaway file for playback.
   Future<File> openForPlayback(MediaItem item) async {
-    final cache = Directory(p.join(Directory.systemTemp.path, 'redv_vault_cache'));
+    final cache = Directory(
+      p.join(Directory.systemTemp.path, 'redv_vault_cache'),
+    );
     if (!await cache.exists()) await cache.create(recursive: true);
     final out = p.join(cache.path, p.basenameWithoutExtension(item.path));
     final existing = File(out);
@@ -307,7 +325,9 @@ class VaultService extends ChangeNotifier {
 
   Future<void> wipeCache() async {
     try {
-      final cache = Directory(p.join(Directory.systemTemp.path, 'redv_vault_cache'));
+      final cache = Directory(
+        p.join(Directory.systemTemp.path, 'redv_vault_cache'),
+      );
       if (await cache.exists()) await cache.delete(recursive: true);
     } catch (_) {}
   }

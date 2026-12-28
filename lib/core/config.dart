@@ -9,8 +9,10 @@ class AppConfig {
 
   /// Optional Reddit "installed app" client id. When empty, post resolution
   /// falls back to public JSON and direct media links keep working.
-  static const String redditClientId =
-      String.fromEnvironment('REDDIT_CLIENT_ID', defaultValue: '');
+  static const String redditClientId = String.fromEnvironment(
+    'REDDIT_CLIENT_ID',
+    defaultValue: '',
+  );
 
   /// Custom scheme used for the OAuth redirect (registered in the manifest).
   static const String redditRedirect = 'com.redv://oauth';
@@ -19,8 +21,10 @@ class AppConfig {
       'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 '
       '(KHTML, like Gecko) Chrome/122.0.0.0 Mobile Safari/537.36';
 
-  static const String privacyUrl = 'https://github.com/git2320/redv/blob/main/PRIVACY.md';
-  static const String termsUrl = 'https://github.com/git2320/redv/blob/main/TERMS.md';
+  static const String privacyUrl =
+      'https://github.com/git2320/redv/blob/main/PRIVACY.md';
+  static const String termsUrl =
+      'https://github.com/git2320/redv/blob/main/TERMS.md';
 
   static bool get hasRedditAuth => redditClientId.isNotEmpty;
 }

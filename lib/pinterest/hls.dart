@@ -111,9 +111,7 @@ HlsMaster? parseHlsMaster(String content, Uri baseUri) {
         ),
       );
     } else if (line.startsWith('#EXT-X-MEDIA:')) {
-      final attributes = _attributes(
-        line.substring('#EXT-X-MEDIA:'.length),
-      );
+      final attributes = _attributes(line.substring('#EXT-X-MEDIA:'.length));
       if ((attributes['TYPE'] ?? '').toUpperCase() != 'AUDIO') continue;
       final uri = attributes['URI'];
       if (uri == null || uri.isEmpty) continue;
@@ -159,8 +157,9 @@ HlsSelection? selectHlsVariant(HlsMaster master, Uri playlistUri) {
   HlsAudioTrack? bestAudio;
   final group = best.audioGroup;
   if (group != null && group.isNotEmpty) {
-    final matching =
-        master.audioTracks.where((track) => track.groupId == group).toList();
+    final matching = master.audioTracks
+        .where((track) => track.groupId == group)
+        .toList();
     if (matching.isNotEmpty) {
       bestAudio = matching.firstWhere(
         (track) => track.isDefault,

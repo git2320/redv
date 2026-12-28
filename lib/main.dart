@@ -108,12 +108,14 @@ Future<void> main() async {
 
   // Periodic memory samples and leak hints go to the debug log.
   final monitor = MemoryMonitor.instance;
-  monitor.setCounts(() => {
-        'downloads': queue.active.length,
-        'library': media.library.length,
-        'history': browser.history.length,
-        'bookmarks': browser.bookmarks.length,
-      });
+  monitor.setCounts(
+    () => {
+      'downloads': queue.active.length,
+      'library': media.library.length,
+      'history': browser.history.length,
+      'bookmarks': browser.bookmarks.length,
+    },
+  );
   unawaited(monitor.start());
 
   // Auto-backup: debounce library changes, then write a local backup.

@@ -52,7 +52,10 @@ class MediaStore extends ChangeNotifier {
   Future<void> load() async {
     final db = await _db.database;
     final mediaRows = await db.query('media', orderBy: 'created DESC');
-    final collectionRows = await db.query('collections', orderBy: 'created ASC');
+    final collectionRows = await db.query(
+      'collections',
+      orderBy: 'created ASC',
+    );
     _items
       ..clear()
       ..addAll(mediaRows.map(MediaItem.fromMap));
@@ -74,7 +77,12 @@ class MediaStore extends ChangeNotifier {
 
   Future<void> update(MediaItem item) async {
     final db = await _db.database;
-    await db.update('media', item.toMap()..remove('id'), where: 'id = ?', whereArgs: [item.id]);
+    await db.update(
+      'media',
+      item.toMap()..remove('id'),
+      where: 'id = ?',
+      whereArgs: [item.id],
+    );
     final index = _items.indexWhere((e) => e.id == item.id);
     if (index >= 0) {
       _items[index] = item;
@@ -124,7 +132,12 @@ class MediaStore extends ChangeNotifier {
       'color': color,
       'created': now,
     });
-    final collection = Collection(id: id, name: name, color: color, createdAt: now);
+    final collection = Collection(
+      id: id,
+      name: name,
+      color: color,
+      createdAt: now,
+    );
     _collections.add(collection);
     notifyListeners();
     return collection;
@@ -133,7 +146,12 @@ class MediaStore extends ChangeNotifier {
   Future<void> deleteCollection(Collection collection) async {
     final db = await _db.database;
     await db.delete('collections', where: 'id = ?', whereArgs: [collection.id]);
-    await db.update('media', {'collectionId': null}, where: 'collectionId = ?', whereArgs: [collection.id]);
+    await db.update(
+      'media',
+      {'collectionId': null},
+      where: 'collectionId = ?',
+      whereArgs: [collection.id],
+    );
     _collections.removeWhere((e) => e.id == collection.id);
     for (var i = 0; i < _items.length; i++) {
       if (_items[i].collectionId == collection.id) {
@@ -143,9 +161,17 @@ class MediaStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> setCollection(Iterable<MediaItem> items, Collection? collection) async {
+  Future<void> setCollection(
+    Iterable<MediaItem> items,
+    Collection? collection,
+  ) async {
     for (final item in items) {
-      await update(item.copyWith(collectionId: collection?.id, clearCollection: collection == null));
+      await update(
+        item.copyWith(
+          collectionId: collection?.id,
+          clearCollection: collection == null,
+        ),
+      );
     }
   }
 

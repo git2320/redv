@@ -18,11 +18,7 @@ import 'ffmpeg_task.dart';
 ///
 /// Calls are queued, so parallel downloads never run several FFmpeg instances
 /// at once (each one holds native memory).
-Future<String?> makeThumbnail(
-  String mediaPath,
-  int stamp,
-  String downloadDir,
-) {
+Future<String?> makeThumbnail(String mediaPath, int stamp, String downloadDir) {
   return runFfmpegExclusive(
     () => _makeThumbnail(mediaPath, stamp, downloadDir),
   );
@@ -71,11 +67,13 @@ class ThumbnailRepair {
 
   Future<int> run({int limit = 30}) async {
     final candidates = library.all
-        .where((e) =>
-            !e.vaulted &&
-            !e.isTrashed &&
-            (e.kind == MediaKind.video || e.kind == MediaKind.gif) &&
-            (e.thumbPath == null || !File(e.thumbPath!).existsSync()))
+        .where(
+          (e) =>
+              !e.vaulted &&
+              !e.isTrashed &&
+              (e.kind == MediaKind.video || e.kind == MediaKind.gif) &&
+              (e.thumbPath == null || !File(e.thumbPath!).existsSync()),
+        )
         .take(limit)
         .toList();
     var fixed = 0;

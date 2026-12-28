@@ -18,11 +18,11 @@ class BrowserBookmark {
   final int created;
 
   factory BrowserBookmark.fromMap(Map<String, Object?> map) => BrowserBookmark(
-        id: (map['id'] as num).toInt(),
-        url: (map['url'] as String?) ?? '',
-        title: (map['title'] as String?) ?? '',
-        created: (map['created'] as num?)?.toInt() ?? 0,
-      );
+    id: (map['id'] as num).toInt(),
+    url: (map['url'] as String?) ?? '',
+    title: (map['title'] as String?) ?? '',
+    created: (map['created'] as num?)?.toInt() ?? 0,
+  );
 
   String get label {
     final name = title.trim();
@@ -50,12 +50,12 @@ class BrowserVisit {
   final int visits;
 
   factory BrowserVisit.fromMap(Map<String, Object?> map) => BrowserVisit(
-        id: (map['id'] as num).toInt(),
-        url: (map['url'] as String?) ?? '',
-        title: (map['title'] as String?) ?? '',
-        visited: (map['visited'] as num?)?.toInt() ?? 0,
-        visits: (map['visits'] as num?)?.toInt() ?? 1,
-      );
+    id: (map['id'] as num).toInt(),
+    url: (map['url'] as String?) ?? '',
+    title: (map['title'] as String?) ?? '',
+    visited: (map['visited'] as num?)?.toInt() ?? 0,
+    visits: (map['visits'] as num?)?.toInt() ?? 1,
+  );
 
   String get label {
     final name = title.trim();
@@ -118,12 +118,7 @@ class BrowserStore extends ChangeNotifier {
     });
     _bookmarks.insert(
       0,
-      BrowserBookmark(
-        id: id,
-        url: value,
-        title: cleanTitle,
-        created: created,
-      ),
+      BrowserBookmark(id: id, url: value, title: cleanTitle, created: created),
     );
     notifyListeners();
     return true;
@@ -182,11 +177,7 @@ class BrowserStore extends ChangeNotifier {
 
   Future<void> removeVisit(BrowserVisit visit) async {
     final db = await _db.database;
-    await db.delete(
-      'browser_history',
-      where: 'id = ?',
-      whereArgs: [visit.id],
-    );
+    await db.delete('browser_history', where: 'id = ?', whereArgs: [visit.id]);
     _history.removeWhere((item) => item.id == visit.id);
     notifyListeners();
   }
@@ -199,10 +190,7 @@ class BrowserStore extends ChangeNotifier {
   }
 
   Future<void> _loadBookmarks(Database db) async {
-    final rows = await db.query(
-      'browser_bookmarks',
-      orderBy: 'created DESC',
-    );
+    final rows = await db.query('browser_bookmarks', orderBy: 'created DESC');
     _bookmarks
       ..clear()
       ..addAll(rows.map(BrowserBookmark.fromMap));

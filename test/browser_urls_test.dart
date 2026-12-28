@@ -12,7 +12,10 @@ void main() {
     });
 
     test('adds https to bare domains', () {
-      expect(normalizeAddress('reddit.com/r/videos'), 'https://reddit.com/r/videos');
+      expect(
+        normalizeAddress('reddit.com/r/videos'),
+        'https://reddit.com/r/videos',
+      );
       expect(normalizeAddress('  x.com  '), 'https://x.com');
     });
 
@@ -31,8 +34,14 @@ void main() {
   group('direct media links', () {
     test('recognises video and audio files', () {
       expect(isDirectMediaUrl('https://cdn.example.com/a/clip.mp4'), isTrue);
-      expect(isDirectMediaUrl('https://cdn.example.com/a/song.MP3?x=1'), isTrue);
-      expect(isDirectMediaUrl('https://cdn.example.com/live/index.m3u8'), isTrue);
+      expect(
+        isDirectMediaUrl('https://cdn.example.com/a/song.MP3?x=1'),
+        isTrue,
+      );
+      expect(
+        isDirectMediaUrl('https://cdn.example.com/live/index.m3u8'),
+        isTrue,
+      );
       expect(mediaKindOf('https://cdn.example.com/song.m4a'), 'audio');
       expect(mediaKindOf('https://cdn.example.com/clip.mp4'), 'video');
       expect(mediaKindOf('https://cdn.example.com/live/index.m3u8'), 'video');
@@ -60,7 +69,10 @@ void main() {
   });
 
   test('prettyUrl trims www and root slash', () {
-    expect(prettyUrl('https://www.reddit.com/r/videos/'), 'reddit.com/r/videos/');
+    expect(
+      prettyUrl('https://www.reddit.com/r/videos/'),
+      'reddit.com/r/videos/',
+    );
     expect(prettyUrl('https://x.com/'), 'x.com');
   });
 }

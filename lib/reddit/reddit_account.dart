@@ -53,35 +53,38 @@ class RedditAccount extends ChangeNotifier {
       '(KHTML, like Gecko) Chrome/122.0.0.0 Mobile Safari/537.36';
 
   final _secure = const FlutterSecureStorage();
-  late final Dio _dio = Dio(BaseOptions(
-    connectTimeout: const Duration(seconds: 25),
-    receiveTimeout: const Duration(seconds: 60),
-    followRedirects: true,
-    headers: {
-      'User-Agent': _userAgent,
-      'Accept': 'application/json, text/plain, */*',
-    },
-  ));
+  late final Dio _dio = Dio(
+    BaseOptions(
+      connectTimeout: const Duration(seconds: 25),
+      receiveTimeout: const Duration(seconds: 60),
+      followRedirects: true,
+      headers: {
+        'User-Agent': _userAgent,
+        'Accept': 'application/json, text/plain, */*',
+      },
+    ),
+  );
 
   final Map<String, String> _cookies = {};
   final Map<String, String> _usernames = {};
   String? _activeId;
   bool _syncing = false;
 
-  bool get connected => ((_cookies[_activeId] ?? '').contains('reddit_session='));
+  bool get connected =>
+      ((_cookies[_activeId] ?? '').contains('reddit_session='));
   String? get username => _usernames[_activeId];
   String? get cookie => _cookies[_activeId];
   bool get syncing => _syncing;
   String? get activeAccountId => _activeId;
 
   List<RedditAccountInfo> get accounts => [
-        for (final id in _cookies.keys)
-          RedditAccountInfo(
-            id: id,
-            username: _usernames[id],
-            active: id == _activeId,
-          ),
-      ];
+    for (final id in _cookies.keys)
+      RedditAccountInfo(
+        id: id,
+        username: _usernames[id],
+        active: id == _activeId,
+      ),
+  ];
 
   Future<void> load() async {
     _cookies.clear();
@@ -175,7 +178,10 @@ class RedditAccount extends ChangeNotifier {
   }
 
   Future<void> _persist() async {
-    await _secure.write(key: _accountsKey, value: jsonEncode(_cookies.keys.toList()));
+    await _secure.write(
+      key: _accountsKey,
+      value: jsonEncode(_cookies.keys.toList()),
+    );
     final id = _activeId;
     if (id == null) {
       await _secure.delete(key: _activeKey);
@@ -198,12 +204,14 @@ class RedditAccount extends ChangeNotifier {
   String _seenKeyFor(String id) => 'reddit_saved_seen_$id';
   String _cursorKeyFor(String id) => 'reddit_saved_cursor_$id';
 
-  Options _authOptions() => Options(headers: {
-        'Cookie': cookie ?? '',
-        'Accept': 'application/json',
-        'X-Requested-With': 'XMLHttpRequest',
-        'Referer': 'https://www.reddit.com/saved/',
-      });
+  Options _authOptions() => Options(
+    headers: {
+      'Cookie': cookie ?? '',
+      'Accept': 'application/json',
+      'X-Requested-With': 'XMLHttpRequest',
+      'Referer': 'https://www.reddit.com/saved/',
+    },
+  );
 
   Future<String?> _fetchUsername() async {
     if (!connected) return null;
@@ -262,7 +270,7 @@ class RedditAccount extends ChangeNotifier {
           final page = await _fetchSavedPage(after);
           final data =
               (page['data'] as Map?)?.cast<String, dynamic>() ??
-                  const <String, dynamic>{};
+              const <String, dynamic>{};
           final children = (data['children'] as List?) ?? const [];
           var newPostsOnPage = 0;
           var queuedOnPage = 0;
@@ -315,11 +323,7 @@ class RedditAccount extends ChangeNotifier {
         }
       }
 
-      final top = await scanFrom(
-        null,
-        pageLimit: maxPages,
-        stopAtSeen: true,
-      );
+      final top = await scanFrom(null, pageLimit: maxPages, stopAtSeen: true);
       var cursor = await _loadCursor(seenKeyId);
       if (top.reachedEnd) {
         cursor = '';
@@ -341,7 +345,11 @@ class RedditAccount extends ChangeNotifier {
       }
 
       await _saveSeen(seenKeyId, seen);
-      return SavedSyncReport(scanned: scanned, queued: queued, skipped: skipped);
+      return SavedSyncReport(
+        scanned: scanned,
+        queued: queued,
+        skipped: skipped,
+      );
     } finally {
       _syncing = false;
       notifyListeners();
@@ -428,7 +436,9 @@ class RedditAccount extends ChangeNotifier {
   Future<void> _saveSeen(String keyId, Set<String> seen) async {
     final prefs = await SharedPreferences.getInstance();
     final list = seen.toList();
-    final trimmed = list.length > 5000 ? list.sublist(list.length - 5000) : list;
+    final trimmed = list.length > 5000
+        ? list.sublist(list.length - 5000)
+        : list;
     await prefs.setString(_seenKeyFor(keyId), jsonEncode(trimmed));
   }
 }

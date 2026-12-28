@@ -40,12 +40,14 @@ class DownloadService extends ChangeNotifier {
     required this.pinterest,
     required this.vault,
   }) {
-    _dio = Dio(BaseOptions(
-      headers: {'User-Agent': AppConfig.userAgent},
-      connectTimeout: const Duration(seconds: 20),
-      receiveTimeout: const Duration(minutes: 10),
-      followRedirects: true,
-    ));
+    _dio = Dio(
+      BaseOptions(
+        headers: {'User-Agent': AppConfig.userAgent},
+        connectTimeout: const Duration(seconds: 20),
+        receiveTimeout: const Duration(minutes: 10),
+        followRedirects: true,
+      ),
+    );
   }
 
   final QueueStore queue;
@@ -204,26 +206,29 @@ class DownloadService extends ChangeNotifier {
         continue;
       }
       final stale = queue.items
-          .where((item) =>
-              _postKey(item.url) == key &&
-              (item.status == QueueStatus.failed ||
-                  item.status == QueueStatus.canceled))
+          .where(
+            (item) =>
+                _postKey(item.url) == key &&
+                (item.status == QueueStatus.failed ||
+                    item.status == QueueStatus.canceled),
+          )
           .toList();
       if (stale.isNotEmpty) {
         // Requeue the failed entry in place with the freshly extracted link,
         // so repairs (for example a Reddit fallback for a dead external page)
         // replace the old broken URL without leaving a duplicate failure.
         final target = stale.first;
-        final keepTitle = title == null ||
-            title.trim().isEmpty ||
-            title == 'Queued download';
-        await queue.update(target.copyWith(
-          url: value,
-          title: keepTitle ? target.title : title,
-          status: QueueStatus.queued,
-          progress: 0,
-          clearError: true,
-        ));
+        final keepTitle =
+            title == null || title.trim().isEmpty || title == 'Queued download';
+        await queue.update(
+          target.copyWith(
+            url: value,
+            title: keepTitle ? target.title : title,
+            status: QueueStatus.queued,
+            progress: 0,
+            clearError: true,
+          ),
+        );
         for (final extra in stale.skip(1)) {
           await queue.remove(extra);
         }
@@ -238,7 +243,9 @@ class DownloadService extends ChangeNotifier {
   }
 
   Future<void> retry(QueueItem item) async {
-    await queue.update(item.copyWith(status: QueueStatus.queued, progress: 0, clearError: true));
+    await queue.update(
+      item.copyWith(status: QueueStatus.queued, progress: 0, clearError: true),
+    );
     unawaited(pump());
   }
 
@@ -256,7 +263,9 @@ class DownloadService extends ChangeNotifier {
     try {
       while (true) {
         const limit = _parallelItems;
-        final pending = queue.items.where((e) => e.status == QueueStatus.queued).toList();
+        final pending = queue.items
+            .where((e) => e.status == QueueStatus.queued)
+            .toList();
         final running = _runningIds.length;
         if (pending.isEmpty) {
           if (running == 0) break;
@@ -272,11 +281,13 @@ class DownloadService extends ChangeNotifier {
           final id = item.id;
           if (id == null) continue;
           _runningIds.add(id);
-          unawaited(_process(item).whenComplete(() {
-            _runningIds.remove(id);
-            _tokens.remove(id);
-            notifyListeners();
-          }));
+          unawaited(
+            _process(item).whenComplete(() {
+              _runningIds.remove(id);
+              _tokens.remove(id);
+              notifyListeners();
+            }),
+          );
         }
         await Future<void>.delayed(const Duration(milliseconds: 250));
       }
@@ -313,7 +324,8 @@ class DownloadService extends ChangeNotifier {
             .firstWhere((e) => e.contains('Video:'), orElse: () => '');
         if (line.isEmpty) return false;
         final size = RegExp(r'(\d{2,5})x(\d{2,5})').firstMatch(line);
-        final odd = size != null &&
+        final odd =
+            size != null &&
             (int.parse(size.group(1)!) % 2 != 0 ||
                 int.parse(size.group(2)!) % 2 != 0);
         return !line.contains('Video: h264') ||
@@ -355,14 +367,18 @@ class DownloadService extends ChangeNotifier {
     final reservedPaths = <String>[];
     final claimedMedia = <String>{};
     try {
-      await queue.update(current.copyWith(
-        status: QueueStatus.resolving,
-        progress: 0.02,
-        clearError: true,
-      ));
+      await queue.update(
+        current.copyWith(
+          status: QueueStatus.resolving,
+          progress: 0.02,
+          clearError: true,
+        ),
+      );
 
       if (settings.wifiOnly && await _isMetered()) {
-        throw RedditException('Wi-Fi only is on. Connect to Wi-Fi or turn the setting off.');
+        throw RedditException(
+          'Wi-Fi only is on. Connect to Wi-Fi or turn the setting off.',
+        );
       }
 
       final ResolvedMedia resolved;
@@ -373,10 +389,12 @@ class DownloadService extends ChangeNotifier {
         if (link == null) {
           throw RedditException('This browser download link is damaged.');
         }
-        resolved = await YtdlpService.instance
-            .resolveMedia(link.url, link.kind, referer: link.referer);
-      } else if (XClient.isXHost(item.url) ||
-          XClient.isTwimgHost(item.url)) {
+        resolved = await YtdlpService.instance.resolveMedia(
+          link.url,
+          link.kind,
+          referer: link.referer,
+        );
+      } else if (XClient.isXHost(item.url) || XClient.isTwimgHost(item.url)) {
         resolved = await x.resolve(item.url);
       } else if (PinterestClient.isPinterestHost(item.url) ||
           PinterestClient.isPinimgHost(item.url)) {
@@ -384,7 +402,8 @@ class DownloadService extends ChangeNotifier {
       } else {
         resolved = await reddit.resolve(item.url);
       }
-      final displayTitle = (item.title.trim().isEmpty || item.title == 'Queued download')
+      final displayTitle =
+          (item.title.trim().isEmpty || item.title == 'Queued download')
           ? resolved.title
           : item.title;
       current = current.copyWith(title: displayTitle);
@@ -407,9 +426,9 @@ class DownloadService extends ChangeNotifier {
           if (mediaKey.isNotEmpty && knowsMedia(imageUrl)) {
             // The same photo was already saved from another post or tweet.
             if (count > 1) {
-              await queue.update(current.copyWith(
-                progress: 0.2 + 0.8 * index / count,
-              ));
+              await queue.update(
+                current.copyWith(progress: 0.2 + 0.8 * index / count),
+              );
             }
             continue;
           }
@@ -442,30 +461,36 @@ class DownloadService extends ChangeNotifier {
           final file = File(job.target);
           // Images are their own thumbnail; no extra file is generated or
           // downloaded for them. GIFs and videos still get a still frame.
-          await _addToLibrary(MediaItem(
-            path: job.target,
-            thumbPath: null,
-            title: count > 1 ? '$displayTitle (${job.index})' : displayTitle,
-            subreddit: resolved.subreddit,
-            author: resolved.author,
-            sourceUrl: _sourceUrlFor(item.url),
-            mediaUrl: job.mediaKey.isEmpty ? null : job.mediaKey,
-            kind: MediaKind.image,
-            sizeBytes: await file.length(),
-            createdAt: stamp + job.index,
-          ));
+          await _addToLibrary(
+            MediaItem(
+              path: job.target,
+              thumbPath: null,
+              title: count > 1 ? '$displayTitle (${job.index})' : displayTitle,
+              subreddit: resolved.subreddit,
+              author: resolved.author,
+              sourceUrl: _sourceUrlFor(item.url),
+              mediaUrl: job.mediaKey.isEmpty ? null : job.mediaKey,
+              kind: MediaKind.image,
+              sizeBytes: await file.length(),
+              createdAt: stamp + job.index,
+            ),
+          );
           finished++;
-          await queue.update(current.copyWith(
-            progress: 0.2 + 0.8 * finished / (jobs.isEmpty ? 1 : jobs.length),
-          ));
+          await queue.update(
+            current.copyWith(
+              progress: 0.2 + 0.8 * finished / (jobs.isEmpty ? 1 : jobs.length),
+            ),
+          );
         });
 
-        await queue.update(current.copyWith(
-          status: QueueStatus.done,
-          progress: 1,
-          title: displayTitle,
-          clearError: true,
-        ));
+        await queue.update(
+          current.copyWith(
+            status: QueueStatus.done,
+            progress: 1,
+            title: displayTitle,
+            clearError: true,
+          ),
+        );
         return;
       }
 
@@ -479,12 +504,14 @@ class DownloadService extends ChangeNotifier {
       final knownUrl = browserLink ? item.url : videoUrl;
       if (videoKey.isNotEmpty && knowsMedia(knownUrl)) {
         // Already saved from another post; do not download the same clip again.
-        await queue.update(current.copyWith(
-          status: QueueStatus.done,
-          progress: 1,
-          title: displayTitle,
-          clearError: true,
-        ));
+        await queue.update(
+          current.copyWith(
+            status: QueueStatus.done,
+            progress: 1,
+            title: displayTitle,
+            clearError: true,
+          ),
+        );
         return;
       }
       if (videoKey.isNotEmpty) {
@@ -510,24 +537,24 @@ class DownloadService extends ChangeNotifier {
       if (tempAudio != null) tempFiles.add(File(tempAudio));
 
       current = current.copyWith(title: displayTitle);
-      await queue.update(current.copyWith(status: QueueStatus.downloading, progress: 0.05));
+      await queue.update(
+        current.copyWith(status: QueueStatus.downloading, progress: 0.05),
+      );
       if (hls) {
         final selection = await _resolveHls(videoUrl, token, mediaHeaders);
         if (token.isCancelled) throw _canceled(videoUrl);
-        await queue.update(current.copyWith(
-          status: QueueStatus.processing,
-          progress: 0.15,
-        ));
+        await queue.update(
+          current.copyWith(status: QueueStatus.processing, progress: 0.15),
+        );
         await _convertHls(
           selection: selection,
           output: tempVideo,
           token: token,
           headers: mediaHeaders,
         );
-        await queue.update(current.copyWith(
-          status: QueueStatus.processing,
-          progress: 0.85,
-        ));
+        await queue.update(
+          current.copyWith(status: QueueStatus.processing, progress: 0.85),
+        );
       } else {
         await _dio.download(
           videoUrl,
@@ -540,15 +567,19 @@ class DownloadService extends ChangeNotifier {
             if (now - _lastProgressTick < 400) return;
             _lastProgressTick = now;
             final share = resolved.audioUrl != null ? 0.75 : 0.9;
-            queue.update(current.copyWith(
-              status: QueueStatus.downloading,
-              progress: 0.05 + share * (received / total),
-            ));
+            queue.update(
+              current.copyWith(
+                status: QueueStatus.downloading,
+                progress: 0.05 + share * (received / total),
+              ),
+            );
           },
         );
 
         if (tempAudio != null && resolved.audioUrl != null) {
-          await queue.update(current.copyWith(status: QueueStatus.downloading, progress: 0.82));
+          await queue.update(
+            current.copyWith(status: QueueStatus.downloading, progress: 0.82),
+          );
           await _dio.download(
             resolved.audioUrl!,
             tempAudio,
@@ -560,12 +591,14 @@ class DownloadService extends ChangeNotifier {
         }
       }
 
-      await queue.update(current.copyWith(status: QueueStatus.processing, progress: 0.9));
+      await queue.update(
+        current.copyWith(status: QueueStatus.processing, progress: 0.9),
+      );
       final ext = resolved.kind == MediaKind.audio
           ? videoExt
           : resolved.kind == MediaKind.gif
-              ? _extensionFor(videoUrl, '.gif')
-              : '.mp4';
+          ? _extensionFor(videoUrl, '.gif')
+          : '.mp4';
       final target = reserveUniquePath(
         settings.downloadDir,
         baseName,
@@ -596,8 +629,12 @@ class DownloadService extends ChangeNotifier {
         await File(tempVideo).copy(target);
       }
 
-      if (resolved.kind == MediaKind.video && await _needsCompatibilityTranscode(target)) {
-        final fixed = p.join(settings.downloadDir, '${p.basenameWithoutExtension(target)}_fixed.mp4');
+      if (resolved.kind == MediaKind.video &&
+          await _needsCompatibilityTranscode(target)) {
+        final fixed = p.join(
+          settings.downloadDir,
+          '${p.basenameWithoutExtension(target)}_fixed.mp4',
+        );
         final fixedOk = await runFfmpegExclusive(() async {
           final session = await FFmpegKit.execute(
             '-y -i "$target" -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p '
@@ -620,35 +657,41 @@ class DownloadService extends ChangeNotifier {
 
       final file = File(target);
       final thumb = await makeThumbnail(target, stamp, settings.downloadDir);
-      await _addToLibrary(MediaItem(
-        path: target,
-        thumbPath: thumb,
-        title: displayTitle,
-        subreddit: resolved.subreddit,
-        author: resolved.author,
-        sourceUrl: _sourceUrlFor(item.url),
-        mediaUrl: videoKey.isEmpty ? null : videoKey,
-        kind: resolved.kind,
-        sizeBytes: await file.length(),
-        durationMs: resolved.durationMs,
-        width: resolved.width,
-        height: resolved.height,
-        createdAt: stamp,
-      ));
+      await _addToLibrary(
+        MediaItem(
+          path: target,
+          thumbPath: thumb,
+          title: displayTitle,
+          subreddit: resolved.subreddit,
+          author: resolved.author,
+          sourceUrl: _sourceUrlFor(item.url),
+          mediaUrl: videoKey.isEmpty ? null : videoKey,
+          kind: resolved.kind,
+          sizeBytes: await file.length(),
+          durationMs: resolved.durationMs,
+          width: resolved.width,
+          height: resolved.height,
+          createdAt: stamp,
+        ),
+      );
 
-      await queue.update(current.copyWith(
-        status: QueueStatus.done,
-        progress: 1,
-        title: displayTitle,
-        clearError: true,
-      ));
+      await queue.update(
+        current.copyWith(
+          status: QueueStatus.done,
+          progress: 1,
+          title: displayTitle,
+          clearError: true,
+        ),
+      );
     } catch (e) {
       AppLogger.log('download', '${item.url}: ${_shortError(e)}');
       final canceled = e is DioException && CancelToken.isCancel(e);
-      await queue.update(current.copyWith(
-        status: canceled ? QueueStatus.canceled : QueueStatus.failed,
-        error: _failureMessage(e),
-      ));
+      await queue.update(
+        current.copyWith(
+          status: canceled ? QueueStatus.canceled : QueueStatus.failed,
+          error: _failureMessage(e),
+        ),
+      );
     } finally {
       _claimedMedia.removeAll(claimedMedia);
       for (final path in reservedPaths) {
@@ -754,9 +797,7 @@ class DownloadService extends ChangeNotifier {
             redditFallback,
             target,
             cancelToken: token,
-            options: Options(
-              headers: _mergeHeaders(redditFallback, headers),
-            ),
+            options: Options(headers: _mergeHeaders(redditFallback, headers)),
           );
           return;
         } on DioException catch (fallbackError) {
@@ -787,8 +828,9 @@ class DownloadService extends ChangeNotifier {
     Future<void> Function(T value, int index) action,
   ) async {
     if (values.isEmpty) return;
-    final workers =
-        limit < 1 ? 1 : (limit > values.length ? values.length : limit);
+    final workers = limit < 1
+        ? 1
+        : (limit > values.length ? values.length : limit);
     var next = 0;
     Future<void> worker() async {
       while (true) {
@@ -823,7 +865,9 @@ class DownloadService extends ChangeNotifier {
     try {
       final media = await YtdlpService.instance.resolve(link);
       if (media != null) return media;
-      failure = YtdlpException('yt-dlp found no downloadable video on that page.');
+      failure = YtdlpException(
+        'yt-dlp found no downloadable video on that page.',
+      );
     } catch (e) {
       failure = e;
     }
@@ -858,39 +902,28 @@ class DownloadService extends ChangeNotifier {
     final host = uri.host.toLowerCase();
     final path = uri.path.toLowerCase();
     final format = (uri.queryParameters['format'] ?? '').toLowerCase();
-    final label =
-        title != null && title.trim().isNotEmpty ? title.trim() : 'Reddit video';
+    final label = title != null && title.trim().isNotEmpty
+        ? title.trim()
+        : 'Reddit video';
     if (path.endsWith('.mpd') || path.endsWith('.m3u8')) {
       return reddit.resolve(url);
     }
     if (host == 'v.redd.it' || host.endsWith('.v.redd.it')) {
-      return ResolvedMedia(
-        title: label,
-        kind: MediaKind.video,
-        videoUrl: url,
-      );
+      return ResolvedMedia(title: label, kind: MediaKind.video, videoUrl: url);
     }
     if (format == 'mp4' || path.endsWith('.mp4')) {
-      return ResolvedMedia(
-        title: label,
-        kind: MediaKind.video,
-        videoUrl: url,
-      );
+      return ResolvedMedia(title: label, kind: MediaKind.video, videoUrl: url);
     }
     if (path.endsWith('.gif')) {
-      return ResolvedMedia(
-        title: label,
-        kind: MediaKind.gif,
-        videoUrl: url,
-      );
+      return ResolvedMedia(title: label, kind: MediaKind.gif, videoUrl: url);
     }
     return reddit.resolve(url);
   }
 
   static DioException _canceled(String url) => DioException(
-        requestOptions: RequestOptions(path: url),
-        type: DioExceptionType.cancel,
-      );
+    requestOptions: RequestOptions(path: url),
+    type: DioExceptionType.cancel,
+  );
 
   /// Fetches an HLS master playlist and chooses the best video (and optional
   /// audio) rendition. The playlist is read with the same headers as the media
@@ -937,25 +970,41 @@ class DownloadService extends ChangeNotifier {
     if (cookie.isNotEmpty) headerLines.write('Cookie: $cookie\r\n');
     final args = <String>[
       '-y',
-      '-protocol_whitelist', 'file,http,https,tcp,tls,crypto',
-      '-user_agent', userAgent,
-      '-headers', headerLines.toString(),
-      '-allowed_extensions', 'm3u8,mp4,m4a,m4s,ts,cmfv,cmfa,key',
-      '-extension_picky', '0',
-      '-i', selection.videoUrl,
+      '-protocol_whitelist',
+      'file,http,https,tcp,tls,crypto',
+      '-user_agent',
+      userAgent,
+      '-headers',
+      headerLines.toString(),
+      '-allowed_extensions',
+      'm3u8,mp4,m4a,m4s,ts,cmfv,cmfa,key',
+      '-extension_picky',
+      '0',
+      '-i',
+      selection.videoUrl,
       if (selection.audioUrl != null) ...[
-        '-allowed_extensions', 'm3u8,mp4,m4a,m4s,ts,cmfv,cmfa,key',
-        '-extension_picky', '0',
-        '-i', selection.audioUrl!,
+        '-allowed_extensions',
+        'm3u8,mp4,m4a,m4s,ts,cmfv,cmfa,key',
+        '-extension_picky',
+        '0',
+        '-i',
+        selection.audioUrl!,
       ],
-      '-map', '0:v:0',
-      if (selection.audioUrl != null)
-        ...['-map', '1:a:0']
-      else
-        ...['-map', '0:a?'],
-      '-c', 'copy',
-      '-bsf:a', 'aac_adtstoasc',
-      '-movflags', '+faststart',
+      '-map',
+      '0:v:0',
+      if (selection.audioUrl != null) ...[
+        '-map',
+        '1:a:0',
+      ] else ...[
+        '-map',
+        '0:a?',
+      ],
+      '-c',
+      'copy',
+      '-bsf:a',
+      'aac_adtstoasc',
+      '-movflags',
+      '+faststart',
       output,
     ];
     await runFfmpegExclusive(() async {
@@ -980,11 +1029,9 @@ class DownloadService extends ChangeNotifier {
         AppLogger.log(
           'download',
           'HLS conversion failed (${code?.getValue()}): '
-          '${logs.length > 800 ? logs.substring(logs.length - 800) : logs}',
+              '${logs.length > 800 ? logs.substring(logs.length - 800) : logs}',
         );
-        throw RedditException(
-          'This HLS video could not be converted to MP4.',
-        );
+        throw RedditException('This HLS video could not be converted to MP4.');
       }
     });
   }
@@ -1019,10 +1066,7 @@ class DownloadService extends ChangeNotifier {
       return {'User-Agent': AppConfig.userAgent};
     }
     if (XClient.isXHost(url) || XClient.isTwimgHost(url)) {
-      return {
-        'User-Agent': AppConfig.userAgent,
-        'Referer': 'https://x.com/',
-      };
+      return {'User-Agent': AppConfig.userAgent, 'Referer': 'https://x.com/'};
     }
     if (PinterestClient.isPinterestHost(url) ||
         PinterestClient.isPinimgHost(url)) {
@@ -1047,10 +1091,12 @@ class DownloadService extends ChangeNotifier {
 
   String _extensionFor(String url, String fallback) {
     final ext = p.extension(Uri.tryParse(url)?.path ?? '').toLowerCase();
-    if (ext.length > 1 && ext.length <= 5 && RegExp(r'^\.[a-z0-9]+$').hasMatch(ext)) return ext;
+    if (ext.length > 1 &&
+        ext.length <= 5 &&
+        RegExp(r'^\.[a-z0-9]+$').hasMatch(ext))
+      return ext;
     return fallback;
   }
-
 }
 
 /// Native connectivity check implemented in MainActivity.

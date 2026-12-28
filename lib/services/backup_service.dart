@@ -12,15 +12,15 @@ import '../data/settings.dart';
 
 /// Portable backup: a zip with a manifest, settings and every library file.
 class BackupService {
-  BackupService({
-    required this.settings,
-    required this.library,
-  });
+  BackupService({required this.settings, required this.library});
 
   final Settings settings;
   final MediaStore library;
 
-  Future<File> backupTo(String targetDir, {void Function(double progress)? onProgress}) async {
+  Future<File> backupTo(
+    String targetDir, {
+    void Function(double progress)? onProgress,
+  }) async {
     await ensureDir(targetDir);
     final stamp = DateTime.now().millisecondsSinceEpoch;
     final outPath = uniquePath(targetDir, 'redv_backup_$stamp', '.zip');
@@ -47,12 +47,14 @@ class BackupService {
     }
 
     final manifestFile = File(p.join(targetDir, 'manifest.json'));
-    await manifestFile.writeAsString(jsonEncode({
-      'app': 'redv',
-      'version': 1,
-      'exportedAt': DateTime.now().toIso8601String(),
-      'items': manifest,
-    }));
+    await manifestFile.writeAsString(
+      jsonEncode({
+        'app': 'redv',
+        'version': 1,
+        'exportedAt': DateTime.now().toIso8601String(),
+        'items': manifest,
+      }),
+    );
     encoder.addFile(manifestFile, 'manifest.json');
     await encoder.close();
     try {
@@ -69,12 +71,13 @@ class BackupService {
     final dir = Directory(p.join(support.path, 'backups'));
     if (!await dir.exists()) await dir.create(recursive: true);
     final file = await backupTo(dir.path);
-    final backups = dir
-        .listSync()
-        .whereType<File>()
-        .where((f) => p.basename(f.path).startsWith('redv_backup_'))
-        .toList()
-      ..sort((a, b) => b.path.compareTo(a.path));
+    final backups =
+        dir
+            .listSync()
+            .whereType<File>()
+            .where((f) => p.basename(f.path).startsWith('redv_backup_'))
+            .toList()
+          ..sort((a, b) => b.path.compareTo(a.path));
     for (final old in backups.skip(3)) {
       try {
         await old.delete();
@@ -92,7 +95,9 @@ class BackupService {
       input.close();
       throw Exception('Not a redv backup (missing manifest).');
     }
-    final decoded = jsonDecode(utf8.decode(manifestEntry.content as List<int>)) as Map<String, dynamic>;
+    final decoded =
+        jsonDecode(utf8.decode(manifestEntry.content as List<int>))
+            as Map<String, dynamic>;
     final items = (decoded['items'] as List? ?? const []);
     await ensureDir(settings.downloadDir);
     var restored = 0;

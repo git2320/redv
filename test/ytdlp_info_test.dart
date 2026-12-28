@@ -15,7 +15,8 @@ void main() {
     });
 
     test('ignores warnings printed before the JSON object', () {
-      final body = 'WARNING: falling back\n[debug] something\n'
+      final body =
+          'WARNING: falling back\n[debug] something\n'
           '${jsonEncode(_youtubeDump)}';
       final info = YtdlpInfo.fromJson(body);
       expect(info, isNotNull);
@@ -70,16 +71,16 @@ void main() {
     });
 
     test('keeps a muxed stream without an extra audio file', () {
-      final muxed = info
-          .choices()
-          .firstWhere((choice) => choice.format.id == '22');
+      final muxed = info.choices().firstWhere(
+        (choice) => choice.format.id == '22',
+      );
       expect(muxed.needsMerge, isFalse);
     });
 
     test('offers an audio-only rendition', () {
-      final audio = info
-          .choices()
-          .firstWhere((choice) => choice.kind == 'audio');
+      final audio = info.choices().firstWhere(
+        (choice) => choice.kind == 'audio',
+      );
       expect(audio.format.id, '140');
       expect(audio.detail, contains('audio only'));
     });

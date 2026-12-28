@@ -195,27 +195,29 @@ class Settings extends ChangeNotifier {
   }
 
   Map<String, Object?> toJson() => {
-        'theme': _themeMode.name,
-        'locale': _locale,
-        'downloadDir': _downloadDir,
-        'wifiOnly': _wifiOnly,
-        'highestQuality': _highestQuality,
-        'autoBackup': _autoBackup,
-        'autoDownloadSaved': _autoDownloadSaved,
-        'autoVaultNewMedia': _autoVaultNewMedia,
-        'useSurfaceView': _useSurfaceView,
-        'backgroundAudio': _backgroundAudio,
-        'backgroundSavedSync': _backgroundSavedSync,
-        'sort': _sort,
-        'breakInCapture': _breakInCapture,
-        'autoDetectVideos': _autoDetectVideos,
-        'blockAds': _blockAds,
-        'exportedAt': DateTime.now().toIso8601String(),
-      };
+    'theme': _themeMode.name,
+    'locale': _locale,
+    'downloadDir': _downloadDir,
+    'wifiOnly': _wifiOnly,
+    'highestQuality': _highestQuality,
+    'autoBackup': _autoBackup,
+    'autoDownloadSaved': _autoDownloadSaved,
+    'autoVaultNewMedia': _autoVaultNewMedia,
+    'useSurfaceView': _useSurfaceView,
+    'backgroundAudio': _backgroundAudio,
+    'backgroundSavedSync': _backgroundSavedSync,
+    'sort': _sort,
+    'breakInCapture': _breakInCapture,
+    'autoDetectVideos': _autoDetectVideos,
+    'blockAds': _blockAds,
+    'exportedAt': DateTime.now().toIso8601String(),
+  };
 
   Future<File> exportSettings(String dir) async {
     final file = File(p.join(dir, 'settings.json'));
-    await file.writeAsString(const JsonEncoder.withIndent('  ').convert(toJson()));
+    await file.writeAsString(
+      const JsonEncoder.withIndent('  ').convert(toJson()),
+    );
     return file;
   }
 }

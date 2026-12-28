@@ -33,8 +33,14 @@ class _RedditAccountPageState extends State<RedditAccountPage> {
           'Large accounts can take a while and use a lot of data.',
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Start')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Start'),
+          ),
         ],
       ),
     );
@@ -75,7 +81,8 @@ class _RedditAccountPageState extends State<RedditAccountPage> {
         },
         isKnown: downloads.isKnown,
         onProgress: (scanned, queued) {
-          progress.value = 'Scanned $scanned saved posts\nQueued $queued media downloads';
+          progress.value =
+              'Scanned $scanned saved posts\nQueued $queued media downloads';
         },
       );
       if (dialogContext != null && dialogContext!.mounted) {
@@ -133,7 +140,10 @@ class _RedditAccountPageState extends State<RedditAccountPage> {
                 CircleAvatar(
                   radius: 26,
                   backgroundColor: theme.colorScheme.primaryContainer,
-                  child: Icon(Icons.reddit_rounded, color: theme.colorScheme.onPrimaryContainer),
+                  child: Icon(
+                    Icons.reddit_rounded,
+                    color: theme.colorScheme.onPrimaryContainer,
+                  ),
                 ),
                 const SizedBox(width: 14),
                 Expanded(
@@ -142,18 +152,26 @@ class _RedditAccountPageState extends State<RedditAccountPage> {
                     children: [
                       Text(
                         account.connected
-                            ? (account.username == null || account.username!.isEmpty
-                                ? 'Reddit connected'
-                                : 'u/${account.username}')
+                            ? (account.username == null ||
+                                      account.username!.isEmpty
+                                  ? 'Reddit connected'
+                                  : 'u/${account.username}')
                             : 'Not connected',
-                        style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         account.connected
                             ? 'Session stored on this device'
                             : 'Connect to fetch your saved posts',
-                        style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withValues(alpha: 0.6)),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: theme.colorScheme.onSurface.withValues(
+                            alpha: 0.6,
+                          ),
+                        ),
                       ),
                     ],
                   ),
@@ -182,7 +200,11 @@ class _RedditAccountPageState extends State<RedditAccountPage> {
                     'redv stores the session cookie encrypted on this device and only '
                     'uses it to read your saved posts. It never posts, votes or changes '
                     'anything on your account.',
-                    style: TextStyle(fontSize: 12, height: 1.5, color: theme.colorScheme.onSurface.withValues(alpha: 0.7)),
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.5,
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
+                    ),
                   ),
                 ],
               ),
@@ -196,16 +218,26 @@ class _RedditAccountPageState extends State<RedditAccountPage> {
                   FilledButton.icon(
                     onPressed: account.syncing ? null : _sync,
                     icon: account.syncing
-                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
                         : const Icon(Icons.sync_rounded),
-                    label: Text(account.syncing ? 'Syncing…' : 'Fetch all saved posts'),
+                    label: Text(
+                      account.syncing ? 'Syncing…' : 'Fetch all saved posts',
+                    ),
                   ),
                   const SizedBox(height: 14),
                   Text(
                     'Every saved image, gallery and video is added to the download '
                     'queue and then to your library. Media you already have is skipped, '
                     'so you can run this again whenever you save something new.',
-                    style: TextStyle(fontSize: 12, height: 1.5, color: theme.colorScheme.onSurface.withValues(alpha: 0.7)),
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.5,
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
+                    ),
                   ),
                 ],
               ),
@@ -243,21 +275,34 @@ class _RedditAccountPageState extends State<RedditAccountPage> {
             const Divider(height: 32),
             const Padding(
               padding: EdgeInsets.fromLTRB(20, 8, 20, 8),
-              child: Text('Connected accounts',
-                  style: TextStyle(fontWeight: FontWeight.w700)),
+              child: Text(
+                'Connected accounts',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
             ),
             for (final info in account.accounts)
               ListTile(
                 leading: CircleAvatar(
                   radius: 16,
-                  child: Icon(info.active ? Icons.check_rounded : Icons.person_outline_rounded, size: 16),
+                  child: Icon(
+                    info.active
+                        ? Icons.check_rounded
+                        : Icons.person_outline_rounded,
+                    size: 16,
+                  ),
                 ),
-                title: Text(info.username == null || info.username!.isEmpty
-                    ? info.id
-                    : 'u/${info.username}'),
-                subtitle: Text(info.active ? 'Active account' : 'Tap to switch'),
+                title: Text(
+                  info.username == null || info.username!.isEmpty
+                      ? info.id
+                      : 'u/${info.username}',
+                ),
+                subtitle: Text(
+                  info.active ? 'Active account' : 'Tap to switch',
+                ),
                 selected: info.active,
-                onTap: info.active ? null : () => account.switchAccount(info.id),
+                onTap: info.active
+                    ? null
+                    : () => account.switchAccount(info.id),
                 trailing: IconButton(
                   icon: const Icon(Icons.close_rounded),
                   tooltip: 'Remove account',
@@ -278,7 +323,9 @@ class _RedditAccountPageState extends State<RedditAccountPage> {
             ListTile(
               leading: const Icon(Icons.logout_rounded),
               title: const Text('Disconnect Reddit'),
-              subtitle: const Text('Removes the active saved session from this device'),
+              subtitle: const Text(
+                'Removes the active saved session from this device',
+              ),
               onTap: _disconnect,
             ),
           ],

@@ -22,7 +22,9 @@ void main() {
   group('Pinterest links', () {
     test('extracts pin ids from the common link forms', () {
       expect(
-        PinterestClient.extractPinId('https://www.pinterest.com/pin/1234567890/'),
+        PinterestClient.extractPinId(
+          'https://www.pinterest.com/pin/1234567890/',
+        ),
         '1234567890',
       );
       expect(
@@ -44,7 +46,9 @@ void main() {
         '555555555',
       );
       expect(
-        PinterestClient.extractPinId('https://www.pinterest.com/everywheretrip/'),
+        PinterestClient.extractPinId(
+          'https://www.pinterest.com/everywheretrip/',
+        ),
         isNull,
       );
       expect(PinterestClient.extractPinId(''), isNull);
@@ -64,7 +68,9 @@ void main() {
         '123456789012345678',
       );
       expect(
-        PinterestClient.extractPinId('https://www.pinterest.com/someone/12345/'),
+        PinterestClient.extractPinId(
+          'https://www.pinterest.com/someone/12345/',
+        ),
         isNull,
       );
     });
@@ -124,7 +130,10 @@ void main() {
       expect(PinterestClient.pinKey(a), 'pin:1234567890');
       expect(PinterestClient.isSamePin(a, b), isTrue);
       expect(
-        PinterestClient.isSamePin(a, 'https://www.pinterest.com/pin/999999999/'),
+        PinterestClient.isSamePin(
+          a,
+          'https://www.pinterest.com/pin/999999999/',
+        ),
         isFalse,
       );
     });
@@ -135,8 +144,10 @@ void main() {
         'https://www.pinterest.com/pin/123456789012345678/',
       );
       expect(PinterestClient.pinUrlFromId('12345'), isNull);
-      expect(PinterestClient.pinUrlFromId('https://www.pinterest.com/pin/1/'),
-          isNull);
+      expect(
+        PinterestClient.pinUrlFromId('https://www.pinterest.com/pin/1/'),
+        isNull,
+      );
     });
 
     test('recognises Pinterest and pinimg hosts', () {
@@ -145,10 +156,14 @@ void main() {
         isTrue,
       );
       expect(PinterestClient.isPinterestHost('pin.it/abc'), isTrue);
-      expect(PinterestClient.isPinterestHost('https://example.com/pinterest.com'),
-          isFalse);
       expect(
-        PinterestClient.isPinimgHost('https://i.pinimg.com/originals/a/b/c.jpg'),
+        PinterestClient.isPinterestHost('https://example.com/pinterest.com'),
+        isFalse,
+      );
+      expect(
+        PinterestClient.isPinimgHost(
+          'https://i.pinimg.com/originals/a/b/c.jpg',
+        ),
         isTrue,
       );
       expect(
@@ -214,10 +229,10 @@ void main() {
 
   group('Pinterest page fetching', () {
     String page() => _page({
-          'author': {'alternateName': 'someone'},
-          'headline': 'A private pin',
-          'image': 'https://i.pinimg.com/736x/bd/22/ba/bd22baf79c76b7ae.jpg',
-        });
+      'author': {'alternateName': 'someone'},
+      'headline': 'A private pin',
+      'image': 'https://i.pinimg.com/736x/bd/22/ba/bd22baf79c76b7ae.jpg',
+    });
 
     test('fetches a pin once and reuses it from the session cache', () async {
       var calls = 0;
@@ -267,29 +282,28 @@ void main() {
       );
     });
 
-    test('falls back to the canonical page when the board link is missing',
-        () async {
-      final seen = <String>[];
-      final client = PinterestClient(
-        pageLoader: (url, cookie) async {
-          seen.add(url);
-          if (seen.length == 1) {
-            throw PinterestException('missing', code: 404);
-          }
-          return page();
-        },
-      );
-      await client.fetchPin(
-        '123456789012345678',
-        pageUrl:
-            'https://www.pinterest.com/someone/private-board/123456789012345678/',
-      );
-      expect(seen, hasLength(2));
-      expect(
-        seen.last,
-        'https://www.pinterest.com/pin/123456789012345678/',
-      );
-    });
+    test(
+      'falls back to the canonical page when the board link is missing',
+      () async {
+        final seen = <String>[];
+        final client = PinterestClient(
+          pageLoader: (url, cookie) async {
+            seen.add(url);
+            if (seen.length == 1) {
+              throw PinterestException('missing', code: 404);
+            }
+            return page();
+          },
+        );
+        await client.fetchPin(
+          '123456789012345678',
+          pageUrl:
+              'https://www.pinterest.com/someone/private-board/123456789012345678/',
+        );
+        expect(seen, hasLength(2));
+        expect(seen.last, 'https://www.pinterest.com/pin/123456789012345678/');
+      },
+    );
 
     test('offers smaller CDN sizes for a missing original', () {
       final fallbacks = PinterestClient.sizedFallbacks(
@@ -361,8 +375,7 @@ void main() {
             'alternateName': 'everywheretrip',
           },
           'headline': 'The History of Photography',
-          'image':
-              'https://i.pinimg.com/736x/bd/22/ba/bd22baf79c76b7ae.jpg',
+          'image': 'https://i.pinimg.com/736x/bd/22/ba/bd22baf79c76b7ae.jpg',
           'datePublished': '2022-04-22T20:24:57.000Z',
           'mainEntityOfPage': {
             '@type': 'WebPage',
@@ -397,7 +410,8 @@ void main() {
             'headline': 'Skillet Chicken and Ravioli',
             'image': 'https://i.pinimg.com/originals/79/a1/59/79a159.jpg',
           },
-          extra: '"video_list":{}'
+          extra:
+              '"video_list":{}'
               'https://v1.pinimg.com/videos/iht/hls/54/3a/2d/abc.m3u8'
               'https://v1.pinimg.com/videos/iht/480p/54/3a/2d/abc.mp4'
               'https://v1.pinimg.com/videos/iht/720p/54/3a/2d/abc.mp4',
@@ -426,7 +440,8 @@ void main() {
             'headline': 'HLS only video',
             'image': 'https://i.pinimg.com/originals/11/22/33/poster.jpg',
           },
-          extra: '"video_list":{}'
+          extra:
+              '"video_list":{}'
               'https://v1.pinimg.com/videos/iht/hls/54/3a/2d/abc.m3u8',
         ),
         '255016397643256616',
@@ -447,8 +462,7 @@ void main() {
             'videoDataV2': {
               'videoList720P': {
                 'v720P': {
-                  'url':
-                      'https://v1.pinimg.com/videos/mc/720p/aa/bb/old.mp4',
+                  'url': 'https://v1.pinimg.com/videos/mc/720p/aa/bb/old.mp4',
                   'width': 720,
                   'height': 1280,
                 },
@@ -457,10 +471,7 @@ void main() {
           },
         },
       });
-      final pin = PinterestClient.parsePinJson(
-        body,
-        '123456789012345678',
-      );
+      final pin = PinterestClient.parsePinJson(body, '123456789012345678');
 
       expect(pin, isNotNull);
       expect(pin!.media.single.kind, MediaKind.video);
@@ -498,10 +509,7 @@ void main() {
           },
         },
       });
-      final pin = PinterestClient.parsePinJson(
-        body,
-        '123456789012345678',
-      );
+      final pin = PinterestClient.parsePinJson(body, '123456789012345678');
 
       expect(pin, isNotNull);
       expect(pin!.media.single.kind, MediaKind.video);
@@ -516,7 +524,8 @@ void main() {
         _page({
           'author': {'alternateName': 'someone'},
           'headline': 'A photo',
-          'image': 'https://i.pinimg.com/originals/bd/22/ba/bd22baf79c76b7ae.jpg',
+          'image':
+              'https://i.pinimg.com/originals/bd/22/ba/bd22baf79c76b7ae.jpg',
         }, extra: 'https://v1.pinimg.com/videos/iht/720p/11/22/33/no.mp4'),
         '1234567890',
       );
@@ -527,7 +536,10 @@ void main() {
 
     test('returns null when the page has no media', () {
       expect(
-        PinterestClient.parsePinPage('<html><body>Not found</body></html>', '1'),
+        PinterestClient.parsePinPage(
+          '<html><body>Not found</body></html>',
+          '1',
+        ),
         isNull,
       );
     });
@@ -703,13 +715,10 @@ void main() {
 
       expect(pin, isNotNull);
       expect(pin!.media, hasLength(2));
-      expect(
-        pin.media.map((e) => e.url),
-        [
-          'https://i.pinimg.com/originals/aa/bb/cc/one.jpg',
-          'https://i.pinimg.com/originals/aa/bb/cc/two.jpg',
-        ],
-      );
+      expect(pin.media.map((e) => e.url), [
+        'https://i.pinimg.com/originals/aa/bb/cc/one.jpg',
+        'https://i.pinimg.com/originals/aa/bb/cc/two.jpg',
+      ]);
     });
 
     test('ignores related pins in the page state', () {
@@ -763,9 +772,7 @@ void main() {
             'grid_title': 'Private recipe',
             'pinner': {'username': 'private_cook'},
             'images': {
-              '236x': {
-                'url': 'https://i.pinimg.com/236x/12/34/56/private.jpg',
-              },
+              '236x': {'url': 'https://i.pinimg.com/236x/12/34/56/private.jpg'},
               'orig': {
                 'url': 'https://i.pinimg.com/originals/12/34/56/private.jpg',
               },

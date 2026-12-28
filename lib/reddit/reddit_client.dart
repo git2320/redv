@@ -52,27 +52,31 @@ class ResolvedMedia {
 
 class RedditClient {
   RedditClient({this.account}) {
-    _dio = Dio(BaseOptions(
-      connectTimeout: const Duration(seconds: 20),
-      receiveTimeout: const Duration(minutes: 5),
-      followRedirects: true,
-      maxRedirects: 5,
-      headers: {
-        'User-Agent': AppConfig.userAgent,
-        'Accept': 'application/json, text/plain, */*',
-      },
-    ));
-    _dio.interceptors.add(InterceptorsWrapper(
-      onRequest: (options, handler) {
-        final cookie = account?.cookie;
-        if (cookie != null &&
-            cookie.isNotEmpty &&
-            LinkParser.isRedditHost(options.uri.toString())) {
-          options.headers['Cookie'] = cookie;
-        }
-        handler.next(options);
-      },
-    ));
+    _dio = Dio(
+      BaseOptions(
+        connectTimeout: const Duration(seconds: 20),
+        receiveTimeout: const Duration(minutes: 5),
+        followRedirects: true,
+        maxRedirects: 5,
+        headers: {
+          'User-Agent': AppConfig.userAgent,
+          'Accept': 'application/json, text/plain, */*',
+        },
+      ),
+    );
+    _dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          final cookie = account?.cookie;
+          if (cookie != null &&
+              cookie.isNotEmpty &&
+              LinkParser.isRedditHost(options.uri.toString())) {
+            options.headers['Cookie'] = cookie;
+          }
+          handler.next(options);
+        },
+      ),
+    );
   }
 
   final RedditAccount? account;
@@ -138,12 +142,14 @@ class RedditClient {
   ResolvedMedia _direct(String url) {
     final segments = Uri.tryParse(url)?.pathSegments ?? const <String>[];
     final name = segments.isEmpty ? 'download' : segments.last;
-    final title = name.replaceAll(RegExp(r'\.[a-zA-Z0-9]+$'), '').replaceAll(RegExp(r'[_+]'), ' ');
+    final title = name
+        .replaceAll(RegExp(r'\.[a-zA-Z0-9]+$'), '')
+        .replaceAll(RegExp(r'[_+]'), ' ');
     final kind = LinkParser.isGifFile(url)
         ? MediaKind.gif
         : LinkParser.isImageFile(url)
-            ? MediaKind.image
-            : (pIsAudio(url) ? MediaKind.audio : MediaKind.video);
+        ? MediaKind.image
+        : (pIsAudio(url) ? MediaKind.audio : MediaKind.video);
     return ResolvedMedia(
       title: title.isEmpty ? 'Download' : title,
       kind: kind,
@@ -154,7 +160,10 @@ class RedditClient {
 
   bool pIsAudio(String url) {
     final path = Uri.tryParse(url)?.path.toLowerCase() ?? '';
-    return path.endsWith('.mp3') || path.endsWith('.m4a') || path.endsWith('.aac') || path.endsWith('.wav');
+    return path.endsWith('.mp3') ||
+        path.endsWith('.m4a') ||
+        path.endsWith('.aac') ||
+        path.endsWith('.wav');
   }
 
   Future<ResolvedMedia> _resolvePost(String postUrl) async {
@@ -171,8 +180,10 @@ class RedditClient {
           code: status,
         );
       }
-      throw RedditException('Could not reach Reddit for this link. Check your connection and try again.',
-          code: status);
+      throw RedditException(
+        'Could not reach Reddit for this link. Check your connection and try again.',
+        code: status,
+      );
     }
 
     final data = response.data;
@@ -180,10 +191,15 @@ class RedditClient {
     try {
       final decoded = data is String ? jsonDecode(data) : data;
       final listing = (decoded as List).first;
-      final children = (listing as Map<String, dynamic>)['data']['children'] as List;
-      post = (children.first as Map<String, dynamic>)['data'] as Map<String, dynamic>;
+      final children =
+          (listing as Map<String, dynamic>)['data']['children'] as List;
+      post =
+          (children.first as Map<String, dynamic>)['data']
+              as Map<String, dynamic>;
     } catch (_) {
-      throw RedditException('Reddit returned an unexpected response for this link.');
+      throw RedditException(
+        'Reddit returned an unexpected response for this link.',
+      );
     }
 
     final title = (post['title'] as String?)?.trim();
@@ -194,7 +210,9 @@ class RedditClient {
     if (post['is_gallery'] == true) {
       final images = <String>[];
       final metadata = post['media_metadata'] as Map<String, dynamic>? ?? {};
-      final items = (post['gallery_data'] as Map<String, dynamic>?)?['items'] as List? ?? [];
+      final items =
+          (post['gallery_data'] as Map<String, dynamic>?)?['items'] as List? ??
+          [];
       for (final rawItem in items) {
         final id = (rawItem as Map<String, dynamic>)['media_id'] as String?;
         if (id == null) continue;
@@ -205,7 +223,8 @@ class RedditClient {
         final sizes = meta['s'];
         final type = meta['e']?.toString();
         final mime = (meta['m']?.toString() ?? '').toLowerCase();
-        final isGif = type == 'AnimatedImage' ||
+        final isGif =
+            type == 'AnimatedImage' ||
             meta['isGif'] == true ||
             mime == 'image/gif';
         final dashRaw = meta['dashUrl'] ?? meta['dash_url'];
@@ -269,7 +288,8 @@ class RedditClient {
     }
 
     // Hosted Reddit video.
-    final video = (post['secure_media'] as Map<String, dynamic>?)?['reddit_video'] ??
+    final video =
+        (post['secure_media'] as Map<String, dynamic>?)?['reddit_video'] ??
         (post['media'] as Map<String, dynamic>?)?['reddit_video'];
     if (video is Map<String, dynamic>) {
       final dashUrl = (video['dash_url'] as String?) == null
@@ -283,7 +303,8 @@ class RedditClient {
           : _unescape(video['fallback_url'] as String);
       final width = (video['width'] as num?)?.toInt() ?? 0;
       final height = (video['height'] as num?)?.toInt() ?? 0;
-      final duration = (((video['duration'] as num?)?.toDouble() ?? 0) * 1000).round();
+      final duration = (((video['duration'] as num?)?.toDouble() ?? 0) * 1000)
+          .round();
       if (dashUrl != null) {
         final streams = await _resolveDash(dashUrl, highest: true);
         if (streams != null) {
@@ -343,7 +364,8 @@ class RedditClient {
       }
     }
 
-    final isVideoOrGifPost = post['is_video'] == true ||
+    final isVideoOrGifPost =
+        post['is_video'] == true ||
         (post['post_hint']?.toString() ?? '').toLowerCase() == 'hosted:video' ||
         video != null;
     final candidates = <String?>[
@@ -371,12 +393,14 @@ class RedditClient {
 
   Future<ResolvedMedia> _resolveVredditPage(String url) async {
     try {
-      final response = await _dio.get<String>(url, options: Options(responseType: ResponseType.plain));
+      final response = await _dio.get<String>(
+        url,
+        options: Options(responseType: ResponseType.plain),
+      );
       final html = response.data ?? '';
       final mpd = RegExp(
-              r'https://(?:[a-z0-9-]+\.)?v\.redd\.it/[a-z0-9]+/DASHPlaylist\.mpd[^"\\\s]*')
-          .firstMatch(html)
-          ?.group(0);
+        r'https://(?:[a-z0-9-]+\.)?v\.redd\.it/[a-z0-9]+/DASHPlaylist\.mpd[^"\\\s]*',
+      ).firstMatch(html)?.group(0);
       if (mpd != null) {
         final streams = await _resolveDash(_unescape(mpd), highest: true);
         if (streams != null) {
@@ -396,7 +420,8 @@ class RedditClient {
 
   Future<ResolvedMedia> _resolveDashOnly(String url) async {
     final streams = await _resolveDash(url, highest: true);
-    if (streams == null) throw RedditException('Could not read the DASH manifest.');
+    if (streams == null)
+      throw RedditException('Could not read the DASH manifest.');
     return ResolvedMedia(
       title: 'Reddit video',
       kind: MediaKind.video,
@@ -405,14 +430,22 @@ class RedditClient {
     );
   }
 
-  Future<_DashStreams?> _resolveDash(String dashUrl, {required bool highest}) async {
+  Future<_DashStreams?> _resolveDash(
+    String dashUrl, {
+    required bool highest,
+  }) async {
     try {
-      final response = await _dio.get<String>(dashUrl, options: Options(responseType: ResponseType.plain));
+      final response = await _dio.get<String>(
+        dashUrl,
+        options: Options(responseType: ResponseType.plain),
+      );
       final xml = response.data ?? '';
       final base = Uri.parse(dashUrl);
-      final representations = RegExp(r'<Representation\b([^>]*)>(.*?)</Representation>',
-              dotAll: true, caseSensitive: false)
-          .allMatches(xml);
+      final representations = RegExp(
+        r'<Representation\b([^>]*)>(.*?)</Representation>',
+        dotAll: true,
+        caseSensitive: false,
+      ).allMatches(xml);
 
       String? video;
       String? audio;
@@ -422,24 +455,35 @@ class RedditClient {
       for (final rep in representations) {
         final attrs = rep.group(1) ?? '';
         final body = rep.group(2) ?? '';
-        final bandwidth = int.tryParse(RegExp(r'bandwidth="(\d+)"').firstMatch(attrs)?.group(1) ?? '') ?? 0;
-        final mime = RegExp(r'mimeType="([^"]+)"').firstMatch(attrs)?.group(1) ?? '';
-        final codecs = RegExp(r'codecs="([^"]+)"').firstMatch(attrs)?.group(1) ?? '';
-        final baseUrl = RegExp(r'<BaseURL>([^<]+)</BaseURL>', caseSensitive: false)
-            .firstMatch(body)
-            ?.group(1)
-            ?.trim();
+        final bandwidth =
+            int.tryParse(
+              RegExp(r'bandwidth="(\d+)"').firstMatch(attrs)?.group(1) ?? '',
+            ) ??
+            0;
+        final mime =
+            RegExp(r'mimeType="([^"]+)"').firstMatch(attrs)?.group(1) ?? '';
+        final codecs =
+            RegExp(r'codecs="([^"]+)"').firstMatch(attrs)?.group(1) ?? '';
+        final baseUrl = RegExp(
+          r'<BaseURL>([^<]+)</BaseURL>',
+          caseSensitive: false,
+        ).firstMatch(body)?.group(1)?.trim();
         if (baseUrl == null) continue;
         final resolved = base.resolve(_unescape(baseUrl)).toString();
         final hasDimensions = RegExp(r'(height|width)="').hasMatch(attrs);
-        final hasAudioChannels = RegExp(r'<AudioChannelConfiguration', caseSensitive: false).hasMatch(body);
-        final isAudio = mime.startsWith('audio') ||
+        final hasAudioChannels = RegExp(
+          r'<AudioChannelConfiguration',
+          caseSensitive: false,
+        ).hasMatch(body);
+        final isAudio =
+            mime.startsWith('audio') ||
             hasAudioChannels ||
             codecs.contains('mp4a') ||
             codecs.contains('opus') ||
             codecs.contains('ac-3') ||
             codecs.contains('ec-3');
-        final isVideo = !isAudio &&
+        final isVideo =
+            !isAudio &&
             (mime.startsWith('video') ||
                 hasDimensions ||
                 codecs.contains('avc') ||
@@ -449,12 +493,16 @@ class RedditClient {
                 codecs.contains('vp09') ||
                 codecs.contains('av01'));
         if (isAudio) {
-          if (highest ? bandwidth > bestAudio : (bestAudio == -1 || bandwidth < bestAudio)) {
+          if (highest
+              ? bandwidth > bestAudio
+              : (bestAudio == -1 || bandwidth < bestAudio)) {
             bestAudio = bandwidth;
             audio = resolved;
           }
         } else if (isVideo) {
-          if (highest ? bandwidth > bestVideo : (bestVideo == -1 || bandwidth < bestVideo)) {
+          if (highest
+              ? bandwidth > bestVideo
+              : (bestVideo == -1 || bandwidth < bestVideo)) {
             bestVideo = bandwidth;
             video = resolved;
           }
@@ -479,4 +527,3 @@ class _DashStreams {
   final String video;
   final String? audio;
 }
-

@@ -25,19 +25,27 @@ void main() {
   group('LinkParser classification', () {
     test('recognises post URLs', () {
       expect(
-        LinkParser.isRedditPost('https://www.reddit.com/r/aww/comments/abc123/title/'),
+        LinkParser.isRedditPost(
+          'https://www.reddit.com/r/aww/comments/abc123/title/',
+        ),
         isTrue,
       );
       expect(LinkParser.isRedditPost('https://redd.it/abc123'), isTrue);
       expect(LinkParser.isRedditPost('https://example.com/video.mp4'), isFalse);
-      expect(LinkParser.isRedditPost('https://www.reddit.com/gallery/abc123'), isTrue);
+      expect(
+        LinkParser.isRedditPost('https://www.reddit.com/gallery/abc123'),
+        isTrue,
+      );
     });
 
     test('does not treat media CDNs as posts', () {
       expect(LinkParser.isRedditPost('https://i.redd.it/x.jpg'), isFalse);
       expect(LinkParser.isRedditPost('https://preview.redd.it/x.jpg'), isFalse);
       expect(LinkParser.isRedditPost('https://v.redd.it/abc123'), isFalse);
-      expect(LinkParser.isRedditPost('https://external-preview.redd.it/x.jpg'), isFalse);
+      expect(
+        LinkParser.isRedditPost('https://external-preview.redd.it/x.jpg'),
+        isFalse,
+      );
     });
 
     test('recognises v.redd.it', () {
@@ -55,7 +63,9 @@ void main() {
 
     test('cleans post URLs', () {
       expect(
-        LinkParser.cleanPostUrl('https://www.reddit.com/r/x/comments/abc/?utm=1#top'),
+        LinkParser.cleanPostUrl(
+          'https://www.reddit.com/r/x/comments/abc/?utm=1#top',
+        ),
         'https://www.reddit.com/r/x/comments/abc',
       );
     });

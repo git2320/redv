@@ -218,7 +218,10 @@ class PinterestClient {
     if (parsed == null) return value;
     final uri = parsed.removeFragment();
     if (uri.host.toLowerCase() == 'i.pinimg.com') {
-      final path = uri.path.replaceFirst(RegExp(r'^/\d+x[^/]*/'), '/originals/');
+      final path = uri.path.replaceFirst(
+        RegExp(r'^/\d+x[^/]*/'),
+        '/originals/',
+      );
       return 'https://i.pinimg.com$path';
     }
     return uri.toString();
@@ -574,11 +577,7 @@ class PinterestClient {
           if (signatures.isNotEmpty && !signatures.any(url.contains)) continue;
           if (inline.any((video) => video.url == url)) continue;
           inline.add(
-            _PinVideo(
-              url,
-              width: _quality(url),
-              needsConversion: _isHls(url),
-            ),
+            _PinVideo(url, width: _quality(url), needsConversion: _isHls(url)),
           );
         }
         inline.sort(_compareVideos);
@@ -837,7 +836,8 @@ class PinterestClient {
       if (pin.containsKey(key)) return true;
     }
     return pin.keys.any(
-      (key) => RegExp(r'^(images|imageSpec)_').hasMatch(key) ||
+      (key) =>
+          RegExp(r'^(images|imageSpec)_').hasMatch(key) ||
           RegExp(r'^image\d+x').hasMatch(key),
     );
   }
@@ -906,11 +906,7 @@ class PinterestClient {
           // HEVC files do not play on every Android device.
           if (!_isPlayableVideo(url) || url.contains('hevcMp4')) continue;
           videos.add(
-            _PinVideo(
-              url,
-              width: _quality(url),
-              needsConversion: _isHls(url),
-            ),
+            _PinVideo(url, width: _quality(url), needsConversion: _isHls(url)),
           );
         }
       }
@@ -1145,10 +1141,7 @@ class PinterestClient {
     if (month == null) return null;
     final offsetHours = int.parse(match.group(8)!);
     final offsetMinutes = int.parse(match.group(9)!);
-    final offset = Duration(
-      hours: offsetHours,
-      minutes: offsetMinutes,
-    );
+    final offset = Duration(hours: offsetHours, minutes: offsetMinutes);
     final local = DateTime.utc(
       int.parse(match.group(3)!),
       month,
@@ -1183,9 +1176,7 @@ class PinterestClient {
     return ['736x', '474x', '236x']
         .map(
           (size) => uri
-              .replace(
-                path: uri.path.replaceFirst('/originals/', '/$size/'),
-              )
+              .replace(path: uri.path.replaceFirst('/originals/', '/$size/'))
               .toString(),
         )
         .toList(growable: false);
@@ -1275,5 +1266,6 @@ class _PinVideo {
   /// True when [url] is an HLS playlist rather than a direct MP4.
   final bool needsConversion;
 
-  int get score => width <= 0 ? 0 : (height > 0 ? width * height : width * width);
+  int get score =>
+      width <= 0 ? 0 : (height > 0 ? width * height : width * width);
 }

@@ -88,7 +88,9 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
   Future<void> _share() async {
     final path = _playPath;
     if (path == null || !File(path).existsSync()) return;
-    await SharePlus.instance.share(ShareParams(files: [XFile(path)], text: _item.title));
+    await SharePlus.instance.share(
+      ShareParams(files: [XFile(path)], text: _item.title),
+    );
   }
 
   Future<void> _openExternal() async {
@@ -124,7 +126,10 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
       });
       await _prepare();
       if (mounted) {
-        showSnack(context, _item.vaulted ? 'Moved to Vault' : 'Removed from Vault');
+        showSnack(
+          context,
+          _item.vaulted ? 'Moved to Vault' : 'Removed from Vault',
+        );
       }
     } catch (e) {
       showSnack(context, 'Could not change vault state');
@@ -154,7 +159,14 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
     showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (context) => const Center(child: Card(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()))),
+      builder: (context) => const Center(
+        child: Card(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: CircularProgressIndicator(),
+          ),
+        ),
+      ),
     );
 
     final result = await tools.run(
@@ -173,14 +185,16 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
     }
     final out = File(result.path!);
     final kind = op == ToolOp.mp3 ? MediaKind.audio : MediaKind.video;
-    final created = await store.add(MediaItem(
-      path: out.path,
-      title: '${_item.title} · ${op.title}',
-      sourceUrl: _item.sourceUrl,
-      kind: kind,
-      sizeBytes: await out.length(),
-      createdAt: DateTime.now().millisecondsSinceEpoch,
-    ));
+    final created = await store.add(
+      MediaItem(
+        path: out.path,
+        title: '${_item.title} · ${op.title}',
+        sourceUrl: _item.sourceUrl,
+        kind: kind,
+        sizeBytes: await out.length(),
+        createdAt: DateTime.now().millisecondsSinceEpoch,
+      ),
+    );
     if (!mounted) return;
     showSnack(context, 'Saved to your library');
     Navigator.of(context).pushReplacement(
@@ -212,7 +226,10 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
             onPressed: () {
               final start = (double.tryParse(startController.text) ?? 0) * 1000;
@@ -248,8 +265,14 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(context, crf.round()), child: const Text('Compress')),
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, crf.round()),
+              child: const Text('Compress'),
+            ),
           ],
         ),
       ),
@@ -264,7 +287,11 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
   }
 
   Future<void> _rename() async {
-    final name = await promptText(context, title: 'Rename', initial: _item.title);
+    final name = await promptText(
+      context,
+      title: 'Rename',
+      initial: _item.title,
+    );
     if (name == null || name.isEmpty) return;
     final updated = _item.copyWith(title: name);
     await context.read<MediaStore>().update(updated);
@@ -276,12 +303,20 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Delete this item?'),
-        content: Text(_item.vaulted
-            ? 'Vault files are deleted permanently.'
-            : 'The file moves to Trash and can be restored later.'),
+        content: Text(
+          _item.vaulted
+              ? 'Vault files are deleted permanently.'
+              : 'The file moves to Trash and can be restored later.',
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Delete')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
         ],
       ),
     );
@@ -298,14 +333,20 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
   @override
   Widget build(BuildContext context) {
     final store = context.watch<MediaStore>();
-    final live = store.all.firstWhere((e) => e.id == _item.id, orElse: () => _item);
+    final live = store.all.firstWhere(
+      (e) => e.id == _item.id,
+      orElse: () => _item,
+    );
     final theme = Theme.of(context);
 
     return Scaffold(
       appBar: AppBar(
         title: Text(live.title, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
-          IconButton(onPressed: _rename, icon: const Icon(Icons.drive_file_rename_outline_rounded)),
+          IconButton(
+            onPressed: _rename,
+            icon: const Icon(Icons.drive_file_rename_outline_rounded),
+          ),
           PopupMenuButton<String>(
             onSelected: (value) async {
               switch (value) {
@@ -338,26 +379,29 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
               child: !_ready
                   ? const CircularProgressIndicator()
                   : _error != null
-                      ? Text(_error!, style: const TextStyle(color: Colors.white70))
-                      : _controller != null
-                          ? _VideoSurface(controller: _controller!)
-                          : _playPath != null &&
-                                  (live.kind == MediaKind.image || live.kind == MediaKind.gif)
-                              ? Image.file(
-                                  File(_playPath!),
-                                  fit: BoxFit.contain,
-                                  gaplessPlayback: true,
-                                  errorBuilder: (_, __, ___) => const Icon(
-                                    Icons.broken_image_outlined,
-                                    color: Colors.white38,
-                                    size: 48,
-                                  ),
-                                )
-                              : Icon(
-                                  live.kind == MediaKind.audio ? Icons.graphic_eq_rounded : Icons.broken_image_outlined,
-                                  color: Colors.white38,
-                                  size: 48,
-                                ),
+                  ? Text(_error!, style: const TextStyle(color: Colors.white70))
+                  : _controller != null
+                  ? _VideoSurface(controller: _controller!)
+                  : _playPath != null &&
+                        (live.kind == MediaKind.image ||
+                            live.kind == MediaKind.gif)
+                  ? Image.file(
+                      File(_playPath!),
+                      fit: BoxFit.contain,
+                      gaplessPlayback: true,
+                      errorBuilder: (_, __, ___) => const Icon(
+                        Icons.broken_image_outlined,
+                        color: Colors.white38,
+                        size: 48,
+                      ),
+                    )
+                  : Icon(
+                      live.kind == MediaKind.audio
+                          ? Icons.graphic_eq_rounded
+                          : Icons.broken_image_outlined,
+                      color: Colors.white38,
+                      size: 48,
+                    ),
             ),
           ),
           Padding(
@@ -365,7 +409,12 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(live.title, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+                Text(
+                  live.title,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
@@ -380,17 +429,22 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
                       Chip(
                         visualDensity: VisualDensity.compact,
                         avatar: const Icon(Icons.tag_rounded, size: 15),
-                        label: Text(live.subreddit == 'X'
-                            ? 'X'
-                            : 'r/${live.subreddit}'),
+                        label: Text(
+                          live.subreddit == 'X' ? 'X' : 'r/${live.subreddit}',
+                        ),
                       ),
                     if (live.author != null)
                       Chip(
                         visualDensity: VisualDensity.compact,
-                        avatar: const Icon(Icons.person_outline_rounded, size: 15),
-                        label: Text(live.subreddit == 'X'
-                            ? '@${live.author}'
-                            : 'u/${live.author}'),
+                        avatar: const Icon(
+                          Icons.person_outline_rounded,
+                          size: 15,
+                        ),
+                        label: Text(
+                          live.subreddit == 'X'
+                              ? '@${live.author}'
+                              : 'u/${live.author}',
+                        ),
                       ),
                   ],
                 ),
@@ -399,17 +453,32 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
                   '${formatBytes(live.sizeBytes)}'
                   '${live.durationMs > 0 ? ' · ${formatDuration(live.durationMs)}' : ''}'
                   ' · ${formatDate(live.createdAt)}',
-                  style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withValues(alpha: 0.55)),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
+                  ),
                 ),
                 if (live.tagList.isNotEmpty) ...[
                   const SizedBox(height: 10),
                   Wrap(
                     spacing: 6,
-                    children: live.tagList.map((tag) => Chip(label: Text('#$tag'), visualDensity: VisualDensity.compact)).toList(),
+                    children: live.tagList
+                        .map(
+                          (tag) => Chip(
+                            label: Text('#$tag'),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                        )
+                        .toList(),
                   ),
                 ],
                 const SizedBox(height: 20),
-                Text('Actions', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                Text(
+                  'Actions',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
                 const SizedBox(height: 10),
                 Wrap(
                   spacing: 10,
@@ -418,24 +487,45 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
                     _action(Icons.ios_share_rounded, 'Share', _share),
                     _action(Icons.open_in_new_rounded, 'Open', _openExternal),
                     _action(
-                      live.vaulted ? Icons.lock_open_rounded : Icons.lock_outline_rounded,
+                      live.vaulted
+                          ? Icons.lock_open_rounded
+                          : Icons.lock_outline_rounded,
                       live.vaulted ? 'Unvault' : 'Vault',
                       _toggleVault,
                     ),
                     if (live.kind.isVideoLike) ...[
-                      _action(Icons.music_note_rounded, 'MP3', () => _runTool(ToolOp.mp3)),
-                      _action(Icons.compress_rounded, 'Compress', () => _runTool(ToolOp.compress)),
-                      _action(Icons.content_cut_rounded, 'Trim', () => _runTool(ToolOp.trim)),
+                      _action(
+                        Icons.music_note_rounded,
+                        'MP3',
+                        () => _runTool(ToolOp.mp3),
+                      ),
+                      _action(
+                        Icons.compress_rounded,
+                        'Compress',
+                        () => _runTool(ToolOp.compress),
+                      ),
+                      _action(
+                        Icons.content_cut_rounded,
+                        'Trim',
+                        () => _runTool(ToolOp.trim),
+                      ),
                     ],
                     if (live.kind == MediaKind.gif)
-                      _action(Icons.movie_outlined, 'To MP4', () => _runTool(ToolOp.gifToMp4)),
+                      _action(
+                        Icons.movie_outlined,
+                        'To MP4',
+                        () => _runTool(ToolOp.gifToMp4),
+                      ),
                   ],
                 ),
                 const SizedBox(height: 24),
                 _metaRow('File', _item.path),
                 if (live.sourceUrl != null) _metaRow('Source', live.sourceUrl!),
                 if (live.collectionId != null)
-                  _metaRow('Collection', store.collectionById(live.collectionId)?.name ?? '—'),
+                  _metaRow(
+                    'Collection',
+                    store.collectionById(live.collectionId)?.name ?? '—',
+                  ),
               ],
             ),
           ),
@@ -453,14 +543,22 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 12),
           decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+            color: Theme.of(
+              context,
+            ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
             borderRadius: BorderRadius.circular(14),
           ),
           child: Column(
             children: [
               Icon(icon, size: 22),
               const SizedBox(height: 6),
-              Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+              Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ],
           ),
         ),
@@ -477,9 +575,17 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
         children: [
           SizedBox(
             width: 74,
-            child: Text(label, style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withValues(alpha: 0.45))),
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.45),
+              ),
+            ),
           ),
-          Expanded(child: SelectableText(value, style: const TextStyle(fontSize: 12))),
+          Expanded(
+            child: SelectableText(value, style: const TextStyle(fontSize: 12)),
+          ),
         ],
       ),
     );
@@ -511,7 +617,12 @@ class _VideoSurfaceState extends State<_VideoSurface> {
         alignment: Alignment.center,
         children: [
           VideoPlayer(widget.controller),
-          if (!value.isPlaying) const Icon(Icons.play_circle_fill_rounded, size: 64, color: Colors.white70),
+          if (!value.isPlaying)
+            const Icon(
+              Icons.play_circle_fill_rounded,
+              size: 64,
+              color: Colors.white70,
+            ),
           Positioned(
             left: 12,
             right: 12,
@@ -519,7 +630,11 @@ class _VideoSurfaceState extends State<_VideoSurface> {
             child: VideoProgressIndicator(
               widget.controller,
               allowScrubbing: true,
-              colors: const VideoProgressColors(playedColor: Colors.white, bufferedColor: Colors.white30, backgroundColor: Colors.white12),
+              colors: const VideoProgressColors(
+                playedColor: Colors.white,
+                bufferedColor: Colors.white30,
+                backgroundColor: Colors.white12,
+              ),
             ),
           ),
         ],

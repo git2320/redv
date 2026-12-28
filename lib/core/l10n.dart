@@ -10,8 +10,7 @@ class L10n {
   static L10n of(BuildContext context) =>
       Localizations.of<L10n>(context, L10n) ?? const L10n('en');
 
-  String t(String key) =>
-      _tables[languageCode]?[key] ?? _en[key] ?? key;
+  String t(String key) => _tables[languageCode]?[key] ?? _en[key] ?? key;
 
   static const supportedLocales = <Locale>[
     Locale('en'),
@@ -60,11 +59,13 @@ class L10n {
     'select_all': 'Select all',
     'done': 'Done',
     'empty_library': 'Your library is empty',
-    'empty_library_hint': 'Paste a Reddit, X or Pinterest post, or a direct media link, to save it here.',
+    'empty_library_hint':
+        'Paste a Reddit, X or Pinterest post, or a direct media link, to save it here.',
     'empty_queue': 'Nothing in the queue',
     'empty_queue_hint': 'Downloads you start will show their progress here.',
     'empty_vault': 'Your vault is empty',
-    'empty_vault_hint': 'Move private media into the vault. It stays encrypted on this device.',
+    'empty_vault_hint':
+        'Move private media into the vault. It stays encrypted on this device.',
     'collections': 'Collections',
     'tags': 'Tags',
     'new_collection': 'New collection',
@@ -87,7 +88,8 @@ class L10n {
     'completed': 'Completed',
     'download_failed': 'Download failed',
     'delete_confirm': 'Delete this item?',
-    'delete_confirm_body': 'The file will be moved to Trash. You can restore it later.',
+    'delete_confirm_body':
+        'The file will be moved to Trash. You can restore it later.',
     'trash': 'Trash',
     'trash_empty': 'Trash is empty',
     'settings_appearance': 'Appearance',
@@ -106,7 +108,8 @@ class L10n {
     'wifi_only': 'Wi-Fi only',
     'wifi_only_sub': 'Pause downloads on mobile data',
     'highest_quality': 'Highest quality',
-    'highest_quality_sub': 'Pick the best video and audio stream for every download',
+    'highest_quality_sub':
+        'Pick the best video and audio stream for every download',
     'auto_backup': 'Automatic backup',
     'auto_backup_sub': 'Back up automatically after library changes',
     'backup_now': 'Back up now',
@@ -117,21 +120,24 @@ class L10n {
     'set_pin': 'Set your Vault PIN',
     'change_pin': 'Change PIN',
     'decoy_pin': 'Decoy PIN',
-    'decoy_pin_sub': 'A second PIN that opens an empty Vault instead of your real one.',
+    'decoy_pin_sub':
+        'A second PIN that opens an empty Vault instead of your real one.',
     'biometric': 'Biometric lock',
     'biometric_sub': 'Unlock the vault with your fingerprint or face',
     'breakin': 'Break-in capture',
     'breakin_sub': 'Take a front-camera photo after a failed unlock attempt',
     'move_to_vault': 'Move to Vault',
     'remove_from_vault': 'Remove from Vault',
-    'vault_notes': 'Vault files are encrypted with a key held in the Android Keystore.',
+    'vault_notes':
+        'Vault files are encrypted with a key held in the Android Keystore.',
     'about': 'About redv',
     'version': 'Version',
     'privacy_policy': 'Privacy policy',
     'terms': 'Terms of use',
     'licenses': 'Open source licenses',
     'sunset_title': 'About the Reddit sunset',
-    'sunset_body': 'Paste a Reddit, X or Pinterest post, or any direct media link. Connect Reddit, X or Pinterest in Settings to import media from your account.',
+    'sunset_body':
+        'Paste a Reddit, X or Pinterest post, or any direct media link. Connect Reddit, X or Pinterest in Settings to import media from your account.',
     'tools_title': 'Convert, compress, trim',
     'tools_sub': 'Extract audio, convert, compress or trim',
     'tool_mp3': 'Extract audio (MP3)',
@@ -153,8 +159,10 @@ class L10n {
     'add_link_title': 'Add media',
     'download_started': 'Added to queue',
     'already_saved': 'Already in your library or queue.',
-    'not_a_link': 'Paste a Reddit, X or Pinterest post, or a direct media link.',
-    'reddit_failed': 'Could not reach Reddit for this link. Check your connection and try again.',
+    'not_a_link':
+        'Paste a Reddit, X or Pinterest post, or a direct media link.',
+    'reddit_failed':
+        'Could not reach Reddit for this link. Check your connection and try again.',
     'settled': 'Finished',
     'items': 'items',
   };
@@ -177,7 +185,8 @@ class L10n {
     'select': 'चुनें',
     'done': 'हो गया',
     'empty_library': 'आपकी लाइब्रेरी खाली है',
-    'empty_library_hint': 'Reddit, X या Pinterest पोस्ट, या सीधा मीडिया लिंक चिपकाएँ।',
+    'empty_library_hint':
+        'Reddit, X या Pinterest पोस्ट, या सीधा मीडिया लिंक चिपकाएँ।',
     'empty_queue': 'कतार खाली है',
     'videos': 'वीडियो',
     'images': 'तस्वीरें',
@@ -198,10 +207,7 @@ class L10n {
     'about': 'redv के बारे में',
   };
 
-  static const _tables = <String, Map<String, String>>{
-    'en': _en,
-    'hi': _hi,
-  };
+  static const _tables = <String, Map<String, String>>{'en': _en, 'hi': _hi};
 }
 
 class L10nDelegate extends LocalizationsDelegate<L10n> {

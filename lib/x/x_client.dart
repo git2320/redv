@@ -103,8 +103,9 @@ class XClient {
   static bool isXHost(String url) {
     final value = url.trim();
     final host =
-        Uri.tryParse(value.contains('://') ? value : 'https://$value')?.host
-            .toLowerCase() ??
+        Uri.tryParse(
+          value.contains('://') ? value : 'https://$value',
+        )?.host.toLowerCase() ??
         '';
     return host == 'x.com' ||
         host.endsWith('.x.com') ||
@@ -116,8 +117,9 @@ class XClient {
   static bool isTwimgHost(String url) {
     final value = url.trim();
     final host =
-        Uri.tryParse(value.contains('://') ? value : 'https://$value')?.host
-            .toLowerCase() ??
+        Uri.tryParse(
+          value.contains('://') ? value : 'https://$value',
+        )?.host.toLowerCase() ??
         '';
     return host == 'pbs.twimg.com' ||
         host == 'video.twimg.com' ||
