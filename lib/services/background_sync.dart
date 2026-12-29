@@ -99,6 +99,7 @@ Future<void> runSavedSync() async {
       scanned: report.scanned,
       queued: report.queued,
       skipped: report.skipped,
+      unavailable: report.unavailable,
     );
   } catch (e) {
     await settings.recordBackgroundSync(

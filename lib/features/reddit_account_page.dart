@@ -91,7 +91,8 @@ class _RedditAccountPageState extends State<RedditAccountPage> {
       if (!mounted) return;
       showSnack(
         context,
-        'Saved posts: ${report.scanned} scanned, ${report.queued} queued, ${report.skipped} skipped',
+        'Saved posts: ${report.scanned} scanned, ${report.queued} queued, '
+        '${report.skipped} skipped, ${report.unavailable} unavailable',
       );
     } catch (e) {
       if (dialogContext != null && dialogContext!.mounted) {
@@ -118,7 +119,8 @@ class _RedditAccountPageState extends State<RedditAccountPage> {
     if (last == null) return 'Waiting for the first automatic check.';
     final time = TimeOfDay.fromDateTime(last).format(context);
     return 'Last check $time: ${auto.lastScanned} scanned, '
-        '${auto.lastQueued} queued.';
+        '${auto.lastQueued} queued, ${auto.lastSkipped} skipped, '
+        '${auto.lastUnavailable} unavailable.';
   }
 
   @override

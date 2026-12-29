@@ -310,7 +310,8 @@ class _SettingsPageState extends State<SettingsPage> {
       BackgroundSyncResult.success =>
         '$time · ${settings.backgroundSyncLastScanned} scanned, '
             '${settings.backgroundSyncLastQueued} queued, '
-            '${settings.backgroundSyncLastSkipped} skipped',
+            '${settings.backgroundSyncLastSkipped} skipped, '
+            '${settings.backgroundSyncLastUnavailable} unavailable',
       BackgroundSyncResult.skipped =>
         '$time · Skipped: ${settings.backgroundSyncLastMessage ?? 'not needed'}',
       BackgroundSyncResult.failed =>

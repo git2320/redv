@@ -588,4 +588,58 @@ void main() {
       expect(urls, ['https://i.redd.it/same.jpg']);
     });
   });
+  group('savedPostUnavailable', () {
+    test('recognises removed and deleted posts', () {
+      expect(
+        savedPostUnavailable({
+          'removed_by_category': 'deleted',
+          'title': 'A post',
+        }),
+        isTrue,
+      );
+      expect(
+        savedPostUnavailable({'removed_by': 'moderator', 'title': 'x'}),
+        isTrue,
+      );
+      expect(savedPostUnavailable({'title': '[removed]'}), isTrue);
+      expect(savedPostUnavailable({'selftext': '[deleted]'}), isTrue);
+    });
+
+    test('recognises a gallery whose media entries all failed', () {
+      expect(
+        savedPostUnavailable({
+          'is_gallery': true,
+          'media_metadata': {
+            'a': {'status': 'failed'},
+            'b': {'status': 'failed'},
+          },
+        }),
+        isTrue,
+      );
+      expect(
+        savedPostUnavailable({
+          'is_gallery': true,
+          'media_metadata': {
+            'a': {'status': 'failed'},
+            'b': {'status': 'valid'},
+          },
+        }),
+        isFalse,
+      );
+    });
+
+    test('leaves normal media and text posts available', () {
+      expect(
+        savedPostUnavailable({
+          'url_overridden_by_dest': 'https://i.redd.it/picture.jpg',
+          'title': 'A picture',
+        }),
+        isFalse,
+      );
+      expect(
+        savedPostUnavailable({'title': 'A text post', 'selftext': 'hello'}),
+        isFalse,
+      );
+    });
+  });
 }

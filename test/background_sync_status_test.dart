@@ -32,6 +32,7 @@ void main() {
       scanned: 7,
       queued: 2,
       skipped: 5,
+      unavailable: 1,
     );
 
     final reloaded = await reloadSettings();
@@ -40,6 +41,7 @@ void main() {
     expect(reloaded.backgroundSyncLastScanned, 7);
     expect(reloaded.backgroundSyncLastQueued, 2);
     expect(reloaded.backgroundSyncLastSkipped, 5);
+    expect(reloaded.backgroundSyncLastUnavailable, 1);
     expect(reloaded.backgroundSyncLastMessage, isNull);
 
     await reloaded.recordBackgroundSync(
@@ -50,6 +52,7 @@ void main() {
     expect(failed.backgroundSyncLastResult, BackgroundSyncResult.failed);
     expect(failed.backgroundSyncLastMessage, 'Network unavailable');
     expect(failed.backgroundSyncLastScanned, 0);
+    expect(failed.backgroundSyncLastUnavailable, 0);
 
     await failed.recordBackgroundSync(
       result: BackgroundSyncResult.skipped,
@@ -73,12 +76,14 @@ void main() {
       await prefs.setInt('backgroundSyncLastScanned', 4);
       await prefs.setInt('backgroundSyncLastQueued', 1);
       await prefs.setInt('backgroundSyncLastSkipped', 3);
+      await prefs.setInt('backgroundSyncLastUnavailable', 2);
 
       await settings.reloadBackgroundSyncStatus();
       expect(settings.backgroundSyncLastResult, BackgroundSyncResult.success);
       expect(settings.backgroundSyncLastScanned, 4);
       expect(settings.backgroundSyncLastQueued, 1);
       expect(settings.backgroundSyncLastSkipped, 3);
+      expect(settings.backgroundSyncLastUnavailable, 2);
     },
   );
 

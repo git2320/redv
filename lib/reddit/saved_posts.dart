@@ -9,6 +9,34 @@ String unescapeRedditUrl(String url) => url
     .replaceAll('&#39;', "'")
     .replaceAll('&quot;', '"');
 
+/// True when a saved Reddit post is gone or none of its gallery media is
+/// still valid, so there is nothing left to download for it.
+bool savedPostUnavailable(Map<String, dynamic> data) {
+  String text(Object? value) => (value ?? '').toString().trim().toLowerCase();
+  final removedCategory = text(data['removed_by_category']);
+  if (removedCategory.isNotEmpty) return true;
+  if (text(data['removed_by']).isNotEmpty) return true;
+  final title = text(data['title']);
+  final selftext = text(data['selftext']);
+  for (final value in [title, selftext]) {
+    if (value == '[removed]' || value == '[deleted]') return true;
+  }
+  final metadata = data['media_metadata'];
+  if (data['is_gallery'] == true || (metadata is Map && metadata.length > 1)) {
+    if (metadata is Map && metadata.isNotEmpty) {
+      final entries = metadata.values.whereType<Map>().toList();
+      if (entries.isNotEmpty &&
+          entries.every((entry) {
+            final status = entry['status'];
+            return status != null && status != 'valid';
+          })) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 /// Pulls every downloadable media entry out of one saved-post payload.
 ///
 /// Saved listings carry enough detail to download without a second request:

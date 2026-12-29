@@ -93,6 +93,7 @@ void main() {
       scanned: 3,
       queued: 1,
       skipped: 2,
+      unavailable: 1,
     );
     final store = FakeMediaStore(const []);
     final reddit = RedditAccount();
@@ -121,7 +122,7 @@ void main() {
 
     expect(find.text('Last background check'), findsOneWidget);
     expect(
-      find.textContaining('3 scanned, 1 queued, 2 skipped'),
+      find.textContaining('3 scanned, 1 queued, 2 skipped, 1 unavailable'),
       findsOneWidget,
     );
     expect(find.text('Keep background sync reliable'), findsOneWidget);

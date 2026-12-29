@@ -36,6 +36,7 @@ class Settings extends ChangeNotifier {
   int _backgroundSyncLastScanned = 0;
   int _backgroundSyncLastQueued = 0;
   int _backgroundSyncLastSkipped = 0;
+  int _backgroundSyncLastUnavailable = 0;
   String? _backgroundSyncLastMessage;
 
   ThemeMode get themeMode => _themeMode;
@@ -60,6 +61,7 @@ class Settings extends ChangeNotifier {
   int get backgroundSyncLastScanned => _backgroundSyncLastScanned;
   int get backgroundSyncLastQueued => _backgroundSyncLastQueued;
   int get backgroundSyncLastSkipped => _backgroundSyncLastSkipped;
+  int get backgroundSyncLastUnavailable => _backgroundSyncLastUnavailable;
 
   /// Why the last check was skipped, or what made it fail.
   String? get backgroundSyncLastMessage => _backgroundSyncLastMessage;
@@ -201,6 +203,8 @@ class Settings extends ChangeNotifier {
     _backgroundSyncLastScanned = p.getInt('backgroundSyncLastScanned') ?? 0;
     _backgroundSyncLastQueued = p.getInt('backgroundSyncLastQueued') ?? 0;
     _backgroundSyncLastSkipped = p.getInt('backgroundSyncLastSkipped') ?? 0;
+    _backgroundSyncLastUnavailable =
+        p.getInt('backgroundSyncLastUnavailable') ?? 0;
     _backgroundSyncLastMessage = p.getString('backgroundSyncLastMessage');
   }
 
@@ -219,6 +223,7 @@ class Settings extends ChangeNotifier {
     int scanned = 0,
     int queued = 0,
     int skipped = 0,
+    int unavailable = 0,
     String? message,
   }) async {
     _backgroundSyncLastRunAt = (at ?? DateTime.now()).millisecondsSinceEpoch;
@@ -226,6 +231,7 @@ class Settings extends ChangeNotifier {
     _backgroundSyncLastScanned = scanned;
     _backgroundSyncLastQueued = queued;
     _backgroundSyncLastSkipped = skipped;
+    _backgroundSyncLastUnavailable = unavailable;
     _backgroundSyncLastMessage = message;
     notifyListeners();
     final p = _prefs;
@@ -235,6 +241,7 @@ class Settings extends ChangeNotifier {
     await p.setInt('backgroundSyncLastScanned', scanned);
     await p.setInt('backgroundSyncLastQueued', queued);
     await p.setInt('backgroundSyncLastSkipped', skipped);
+    await p.setInt('backgroundSyncLastUnavailable', unavailable);
     if (message == null || message.isEmpty) {
       await p.remove('backgroundSyncLastMessage');
     } else {

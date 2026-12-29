@@ -14,11 +14,20 @@ class SavedSyncReport {
     required this.scanned,
     required this.queued,
     required this.skipped,
+    this.unavailable = 0,
   });
 
+  /// Saved posts inspected during the sync.
   final int scanned;
+
+  /// Downloadable media links added to the queue.
   final int queued;
+
+  /// Media links already saved or queued, plus non-media posts.
   final int skipped;
+
+  /// Saved posts that were removed or had no valid media left.
+  final int unavailable;
 }
 
 /// One connected Reddit account.
@@ -258,6 +267,7 @@ class RedditAccount extends ChangeNotifier {
       var scanned = 0;
       var queued = 0;
       var skipped = 0;
+      var unavailable = 0;
 
       Future<({bool reachedEnd, bool cutByBudget, String? next})> scanFrom(
         String? startAfter, {
@@ -285,14 +295,24 @@ class RedditAccount extends ChangeNotifier {
             final isNew = id == null || !seen.contains(id);
             if (isNew) newPostsOnPage++;
 
+            final gone = savedPostUnavailable(post);
+            final urls = gone ? const <String>[] : savedMediaUrls(post);
             var added = 0;
-            for (final url in savedMediaUrls(post)) {
-              if (isKnown(url)) {
+            if (urls.isEmpty) {
+              if (gone) {
+                unavailable++;
+              } else {
                 skipped++;
-                continue;
               }
-              await enqueue(url, post['title'] as String?);
-              added++;
+            } else {
+              for (final url in urls) {
+                if (isKnown(url)) {
+                  skipped++;
+                  continue;
+                }
+                await enqueue(url, post['title'] as String?);
+                added++;
+              }
             }
             // Text-only posts are remembered too, so the automatic check can
             // stop at a page it has already processed. Media failures are
@@ -300,7 +320,6 @@ class RedditAccount extends ChangeNotifier {
             if (id != null) seen.add(id);
             queued += added;
             queuedOnPage += added;
-            if (added == 0) skipped++;
           }
 
           onProgress?.call(scanned, queued);
@@ -349,6 +368,7 @@ class RedditAccount extends ChangeNotifier {
         scanned: scanned,
         queued: queued,
         skipped: skipped,
+        unavailable: unavailable,
       );
     } finally {
       _syncing = false;
