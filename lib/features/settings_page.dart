@@ -26,6 +26,7 @@ import '../x/x_account_page.dart';
 import 'library_page.dart';
 import 'memory_page.dart';
 import 'reddit_account_page.dart';
+import 'storage_page.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -145,6 +146,7 @@ class _SettingsPageState extends State<SettingsPage> {
             title: 'Storage used',
             subtitle:
                 '${formatBytes(store.totalBytes)} · ${store.library.length} items',
+            onTap: () => pushPage(context, const StoragePage()),
           ),
           SectionTile(
             icon: Icons.delete_rounded,
