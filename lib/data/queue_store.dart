@@ -67,7 +67,8 @@ class QueueStore extends ChangeNotifier {
           (e) =>
               e.status == QueueStatus.done ||
               e.status == QueueStatus.failed ||
-              e.status == QueueStatus.canceled,
+              e.status == QueueStatus.canceled ||
+              e.status == QueueStatus.unavailable,
         )
         .map((e) => e.id)
         .toList();

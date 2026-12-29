@@ -44,6 +44,7 @@ class _XHistoryPageState extends State<XHistoryPage> {
         QueueStatus.done => 'Saved',
         QueueStatus.failed => 'Failed',
         QueueStatus.canceled => 'Canceled',
+        QueueStatus.unavailable => 'Unavailable',
       };
     }
     if (savedUrls.contains(tweetUrl)) return 'Saved';
@@ -55,6 +56,7 @@ class _XHistoryPageState extends State<XHistoryPage> {
     'Saved' => colors.primary,
     'Failed' => colors.error,
     'Canceled' => colors.outline,
+    'Unavailable' => colors.outline,
     _ => colors.tertiary,
   };
 

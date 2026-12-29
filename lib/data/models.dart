@@ -200,6 +200,7 @@ enum QueueStatus {
   done,
   failed,
   canceled,
+  unavailable,
 }
 
 QueueStatus queueStatusFromDb(String? value) => QueueStatus.values.firstWhere(
@@ -217,6 +218,7 @@ class QueueItem {
     this.error,
     required this.createdAt,
     this.kind,
+    this.usedFallback = false,
   });
 
   final int? id;
@@ -227,6 +229,9 @@ class QueueItem {
   final String? error;
   final int createdAt;
   final String? kind;
+
+  /// True when a yt-dlp link was rescued by its Reddit-hosted preview.
+  final bool usedFallback;
 
   bool get isActive =>
       status == QueueStatus.queued ||
@@ -244,6 +249,7 @@ class QueueItem {
     bool clearError = false,
     int? createdAt,
     String? kind,
+    bool? usedFallback,
   }) => QueueItem(
     id: id ?? this.id,
     url: url ?? this.url,
@@ -253,6 +259,7 @@ class QueueItem {
     error: clearError ? null : (error ?? this.error),
     createdAt: createdAt ?? this.createdAt,
     kind: kind ?? this.kind,
+    usedFallback: usedFallback ?? this.usedFallback,
   );
 
   Map<String, Object?> toMap() => {
@@ -264,6 +271,7 @@ class QueueItem {
     'error': error,
     'created': createdAt,
     'kind': kind,
+    'usedFallback': usedFallback ? 1 : 0,
   };
 
   static QueueItem fromMap(Map<String, Object?> map) => QueueItem(
@@ -275,5 +283,6 @@ class QueueItem {
     error: map['error'] as String?,
     createdAt: (map['created'] as int?) ?? 0,
     kind: map['kind'] as String?,
+    usedFallback: (map['usedFallback'] as int?) == 1,
   );
 }

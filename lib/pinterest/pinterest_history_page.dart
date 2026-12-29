@@ -46,6 +46,7 @@ class _PinterestHistoryPageState extends State<PinterestHistoryPage> {
         QueueStatus.done => 'Saved',
         QueueStatus.failed => 'Failed',
         QueueStatus.canceled => 'Canceled',
+        QueueStatus.unavailable => 'Unavailable',
       };
     }
     if (savedUrls.contains(pinUrl)) return 'Saved';
@@ -57,6 +58,7 @@ class _PinterestHistoryPageState extends State<PinterestHistoryPage> {
     'Saved' => colors.primary,
     'Failed' => colors.error,
     'Canceled' => colors.outline,
+    'Unavailable' => colors.outline,
     _ => colors.tertiary,
   };
 

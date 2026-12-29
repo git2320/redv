@@ -16,13 +16,22 @@ class QueuePage extends StatelessWidget {
     final l = L10n.of(context);
     final queue = context.watch<QueueStore>();
     final items = queue.items.reversed.toList();
+    final failedCount = queue.items
+        .where((item) => item.status == QueueStatus.failed)
+        .length;
 
     return Scaffold(
       appBar: AppBar(
         title: Text(l.t('queue')),
         actions: [
+          if (failedCount > 0)
+            IconButton(
+              tooltip: l.t('retry_all_failed'),
+              onPressed: () => context.read<DownloadService>().retryFailed(),
+              icon: const Icon(Icons.restart_alt_rounded),
+            ),
           IconButton(
-            tooltip: 'Clear finished',
+            tooltip: l.t('clear_finished'),
             onPressed: () => context.read<QueueStore>().clearFinished(),
             icon: const Icon(Icons.cleaning_services_outlined),
           ),
@@ -55,9 +64,13 @@ class _QueueTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l = L10n.of(context);
     final theme = Theme.of(context);
     final downloads = context.read<DownloadService>();
-    final (icon, color, label) = _status(theme);
+    final (icon, color, label) = _status(theme, l);
+    final subtitle = item.status == QueueStatus.done && item.usedFallback
+        ? l.t('saved_via_reddit_preview')
+        : (item.error ?? label);
 
     return Card(
       child: Padding(
@@ -90,12 +103,14 @@ class _QueueTile extends StatelessWidget {
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    item.error ?? label,
+                    subtitle,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 11,
-                      color: item.status == QueueStatus.failed
+                      color:
+                          item.status == QueueStatus.failed ||
+                              item.status == QueueStatus.unavailable
                           ? theme.colorScheme.error
                           : theme.colorScheme.onSurface.withValues(alpha: 0.5),
                     ),
@@ -137,7 +152,7 @@ class _QueueTile extends StatelessWidget {
     );
   }
 
-  (IconData, Color, String) _status(ThemeData theme) {
+  (IconData, Color, String) _status(ThemeData theme, L10n l) {
     return switch (item.status) {
       QueueStatus.queued => (
         Icons.schedule_rounded,
@@ -173,6 +188,11 @@ class _QueueTile extends StatelessWidget {
         Icons.block_rounded,
         theme.colorScheme.onSurfaceVariant,
         'Canceled',
+      ),
+      QueueStatus.unavailable => (
+        Icons.link_off_rounded,
+        theme.colorScheme.onSurfaceVariant,
+        l.t('unavailable'),
       ),
     };
   }
