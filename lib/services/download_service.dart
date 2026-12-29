@@ -259,6 +259,25 @@ class DownloadService extends ChangeNotifier {
     unawaited(pump());
   }
 
+  /// Requeues every failed download. Canceled and unavailable entries are left
+  /// alone so they can be handled individually.
+  Future<int> retryFailed() async {
+    final failed = queue.items
+        .where((item) => item.status == QueueStatus.failed)
+        .toList(growable: false);
+    for (final item in failed) {
+      await queue.update(
+        item.copyWith(
+          status: QueueStatus.queued,
+          progress: 0,
+          clearError: true,
+        ),
+      );
+    }
+    if (failed.isNotEmpty) unawaited(pump());
+    return failed.length;
+  }
+
   Future<void> cancel(QueueItem item) async {
     final id = item.id;
     if (id != null) _tokens[id]?.cancel('canceled');

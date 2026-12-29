@@ -16,13 +16,22 @@ class QueuePage extends StatelessWidget {
     final l = L10n.of(context);
     final queue = context.watch<QueueStore>();
     final items = queue.items.reversed.toList();
+    final failedCount = queue.items
+        .where((item) => item.status == QueueStatus.failed)
+        .length;
 
     return Scaffold(
       appBar: AppBar(
         title: Text(l.t('queue')),
         actions: [
+          if (failedCount > 0)
+            IconButton(
+              tooltip: l.t('retry_all_failed'),
+              onPressed: () => context.read<DownloadService>().retryFailed(),
+              icon: const Icon(Icons.restart_alt_rounded),
+            ),
           IconButton(
-            tooltip: 'Clear finished',
+            tooltip: l.t('clear_finished'),
             onPressed: () => context.read<QueueStore>().clearFinished(),
             icon: const Icon(Icons.cleaning_services_outlined),
           ),

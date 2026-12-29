@@ -86,6 +86,8 @@ class L10n {
     'queued': 'Queued',
     'failed': 'Failed',
     'unavailable': 'Unavailable',
+    'retry_all_failed': 'Retry all failed',
+    'clear_finished': 'Clear finished',
     'completed': 'Completed',
     'download_failed': 'Download failed',
     'delete_confirm': 'Delete this item?',
