@@ -237,6 +237,7 @@ class DownloadService extends ChangeNotifier {
             status: QueueStatus.queued,
             progress: 0,
             clearError: true,
+            usedFallback: false,
           ),
         );
         for (final extra in stale.skip(1)) {
@@ -401,6 +402,7 @@ class DownloadService extends ChangeNotifier {
           status: QueueStatus.resolving,
           progress: 0.02,
           clearError: true,
+          usedFallback: false,
         ),
       );
 
@@ -411,8 +413,11 @@ class DownloadService extends ChangeNotifier {
       }
 
       final ResolvedMedia resolved;
+      var usedFallback = false;
       if (YtdlpLink.isLink(item.url)) {
-        resolved = await _resolveYtdlp(item.url);
+        final result = await _resolveYtdlp(item.url);
+        resolved = result.media;
+        usedFallback = result.usedFallback;
       } else if (MediaLink.isLink(item.url)) {
         final link = MediaLink.tryParse(item.url);
         if (link == null) {
@@ -435,7 +440,10 @@ class DownloadService extends ChangeNotifier {
           (item.title.trim().isEmpty || item.title == 'Queued download')
           ? resolved.title
           : item.title;
-      current = current.copyWith(title: displayTitle);
+      current = current.copyWith(
+        title: displayTitle,
+        usedFallback: usedFallback,
+      );
       await ensureDir(settings.downloadDir);
 
       final stamp = DateTime.now().millisecondsSinceEpoch;
@@ -960,13 +968,15 @@ class DownloadService extends ChangeNotifier {
 
   /// Resolves a queued yt-dlp link by probing the page again: the direct CDN
   /// URLs yt-dlp returned when the user tapped Download may have expired.
-  Future<ResolvedMedia> _resolveYtdlp(String raw) async {
+  Future<({ResolvedMedia media, bool usedFallback})> _resolveYtdlp(
+    String raw,
+  ) async {
     final link = YtdlpLink.tryParse(raw);
     if (link == null) throw RedditException('This download link is damaged.');
     Object? failure;
     try {
       final media = await YtdlpService.instance.resolve(link);
-      if (media != null) return media;
+      if (media != null) return (media: media, usedFallback: false);
       failure = YtdlpException(
         'yt-dlp found no downloadable video on that page.',
       );
@@ -979,7 +989,13 @@ class DownloadService extends ChangeNotifier {
     for (final fallback in link.fallbacks) {
       try {
         final media = await _resolveYtdlpFallback(fallback, link.title);
-        if (media != null) return media;
+        if (media != null) {
+          AppLogger.log(
+            'download',
+            'Using Reddit preview fallback for ${link.pageUrl}',
+          );
+          return (media: media, usedFallback: true);
+        }
       } catch (_) {
         // Try the next Reddit-hosted copy.
       }

@@ -88,6 +88,7 @@ class L10n {
     'unavailable': 'Unavailable',
     'retry_all_failed': 'Retry all failed',
     'clear_finished': 'Clear finished',
+    'saved_via_reddit_preview': 'Saved via Reddit preview',
     'completed': 'Completed',
     'download_failed': 'Download failed',
     'delete_confirm': 'Delete this item?',

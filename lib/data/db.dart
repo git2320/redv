@@ -15,7 +15,7 @@ class AppDb {
     final path = p.join(dir.path, 'redv.db');
     final db = await openDatabase(
       path,
-      version: 6,
+      version: 7,
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: _create,
       onUpgrade: _upgrade,
@@ -72,7 +72,8 @@ class AppDb {
         progress REAL NOT NULL DEFAULT 0,
         error TEXT,
         created INTEGER NOT NULL,
-        kind TEXT
+        kind TEXT,
+        usedFallback INTEGER NOT NULL DEFAULT 0
       )
     ''');
 
@@ -107,6 +108,13 @@ class AppDb {
     }
     if (oldVersion < 6) {
       await _createBrowser(db);
+    }
+    if (oldVersion < 7) {
+      // Records whether a queued video was saved through its Reddit preview
+      // fallback, so old rows default to a normal download.
+      await db.execute(
+        'ALTER TABLE queue ADD COLUMN usedFallback INTEGER NOT NULL DEFAULT 0',
+      );
     }
   }
 

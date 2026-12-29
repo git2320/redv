@@ -94,6 +94,29 @@ void main() {
     expect(restored.error, gone.error);
   });
 
+  test('QueueItem remembers a Reddit preview fallback', () {
+    const done = QueueItem(
+      id: 12,
+      url: 'ytdlp:https://example.com/page#best',
+      title: 'clip',
+      status: QueueStatus.done,
+      progress: 1,
+      createdAt: 20,
+      usedFallback: true,
+    );
+    final restored = QueueItem.fromMap(done.toMap());
+    expect(restored.usedFallback, isTrue);
+    expect(restored.copyWith(usedFallback: false).usedFallback, isFalse);
+
+    final oldRow = QueueItem.fromMap(const {
+      'url': 'https://example.com/a.mp4',
+      'title': 'old row',
+      'status': 'queued',
+      'created': 1,
+    });
+    expect(oldRow.usedFallback, isFalse);
+  });
+
   test('unknown enum values fall back safely', () {
     expect(mediaKindFromDb('nope'), MediaKind.video);
     expect(mediaKindFromDb(null), MediaKind.video);

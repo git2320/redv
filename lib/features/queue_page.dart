@@ -68,6 +68,9 @@ class _QueueTile extends StatelessWidget {
     final theme = Theme.of(context);
     final downloads = context.read<DownloadService>();
     final (icon, color, label) = _status(theme, l);
+    final subtitle = item.status == QueueStatus.done && item.usedFallback
+        ? l.t('saved_via_reddit_preview')
+        : (item.error ?? label);
 
     return Card(
       child: Padding(
@@ -100,7 +103,7 @@ class _QueueTile extends StatelessWidget {
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    item.error ?? label,
+                    subtitle,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
