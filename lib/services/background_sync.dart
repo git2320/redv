@@ -40,43 +40,69 @@ Future<void> runSavedSync() async {
 
   final settings = Settings();
   await settings.load();
-  if (!settings.backgroundSavedSync) return;
-
-  final db = AppDb.instance;
-  final media = MediaStore(db);
-  await media.load();
-  final queue = QueueStore(db);
-  await queue.load();
+  if (!settings.backgroundSavedSync) {
+    await settings.recordBackgroundSync(
+      result: BackgroundSyncResult.skipped,
+      message: 'Background sync is off',
+    );
+    return;
+  }
 
   final account = RedditAccount();
   await account.load();
-  if (!account.connected) return;
+  if (!account.connected) {
+    await settings.recordBackgroundSync(
+      result: BackgroundSyncResult.skipped,
+      message: 'Reddit is not connected',
+    );
+    return;
+  }
 
-  final reddit = RedditClient(account: account);
-  final pinterestAccount = PinterestAccount();
-  await pinterestAccount.load();
-  final vault = VaultService();
-  await vault.init();
-  final downloads = DownloadService(
-    queue: queue,
-    library: media,
-    settings: settings,
-    reddit: reddit,
-    x: XClient(),
-    pinterest: PinterestClient(cookie: () => pinterestAccount.cookie),
-    vault: vault,
-  );
+  try {
+    final db = AppDb.instance;
+    final media = MediaStore(db);
+    await media.load();
+    final queue = QueueStore(db);
+    await queue.load();
 
-  await account.syncSaved(
-    enqueue: (url, title) async {
-      await downloads.enqueue(url, title: title);
-    },
-    isKnown: downloads.isKnown,
-    maxPages: 2,
-    stopWhenNoNew: true,
-    backfillPages: 1,
-  );
-  await downloads.pump();
+    final reddit = RedditClient(account: account);
+    final pinterestAccount = PinterestAccount();
+    await pinterestAccount.load();
+    final vault = VaultService();
+    await vault.init();
+    final downloads = DownloadService(
+      queue: queue,
+      library: media,
+      settings: settings,
+      reddit: reddit,
+      x: XClient(),
+      pinterest: PinterestClient(cookie: () => pinterestAccount.cookie),
+      vault: vault,
+    );
+
+    final report = await account.syncSaved(
+      enqueue: (url, title) async {
+        await downloads.enqueue(url, title: title);
+      },
+      isKnown: downloads.isKnown,
+      maxPages: 2,
+      stopWhenNoNew: true,
+      backfillPages: 1,
+    );
+    await downloads.pump();
+    await settings.recordBackgroundSync(
+      result: BackgroundSyncResult.success,
+      scanned: report.scanned,
+      queued: report.queued,
+      skipped: report.skipped,
+    );
+  } catch (e) {
+    await settings.recordBackgroundSync(
+      result: BackgroundSyncResult.failed,
+      message: e.toString(),
+    );
+    rethrow;
+  }
 }
 
 /// Registers or cancels the periodic background task.

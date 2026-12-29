@@ -9,6 +9,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/utils.dart';
 
+/// Outcome of the last periodic background saved-posts check.
+enum BackgroundSyncResult { success, skipped, failed }
+
 class Settings extends ChangeNotifier {
   SharedPreferences? _prefs;
 
@@ -28,6 +31,12 @@ class Settings extends ChangeNotifier {
   bool _breakInCapture = false;
   bool _autoDetectVideos = true;
   bool _blockAds = true;
+  int? _backgroundSyncLastRunAt;
+  BackgroundSyncResult? _backgroundSyncLastResult;
+  int _backgroundSyncLastScanned = 0;
+  int _backgroundSyncLastQueued = 0;
+  int _backgroundSyncLastSkipped = 0;
+  String? _backgroundSyncLastMessage;
 
   ThemeMode get themeMode => _themeMode;
   String get locale => _locale;
@@ -40,6 +49,20 @@ class Settings extends ChangeNotifier {
   bool get useSurfaceView => _useSurfaceView;
   bool get backgroundAudio => _backgroundAudio;
   bool get backgroundSavedSync => _backgroundSavedSync;
+
+  /// When the last background saved-posts check ran, in milliseconds.
+  int? get backgroundSyncLastRunAt => _backgroundSyncLastRunAt;
+
+  /// Whether the last background check succeeded, was skipped or failed.
+  BackgroundSyncResult? get backgroundSyncLastResult =>
+      _backgroundSyncLastResult;
+
+  int get backgroundSyncLastScanned => _backgroundSyncLastScanned;
+  int get backgroundSyncLastQueued => _backgroundSyncLastQueued;
+  int get backgroundSyncLastSkipped => _backgroundSyncLastSkipped;
+
+  /// Why the last check was skipped, or what made it fail.
+  String? get backgroundSyncLastMessage => _backgroundSyncLastMessage;
   bool get onboarded => _onboarded;
   String get sort => _sort;
   bool get breakInCapture => _breakInCapture;
@@ -75,6 +98,7 @@ class Settings extends ChangeNotifier {
     _breakInCapture = p.getBool('breakInCapture') ?? false;
     _autoDetectVideos = p.getBool('autoDetectVideos') ?? true;
     _blockAds = p.getBool('blockAds') ?? true;
+    _readBackgroundSyncStatus(p);
 
     if (_downloadDir.isEmpty) {
       _downloadDir = await _defaultDir();
@@ -162,6 +186,60 @@ class Settings extends ChangeNotifier {
     _backgroundSavedSync = value;
     notifyListeners();
     await _prefs?.setBool('backgroundSavedSync', value);
+  }
+
+  void _readBackgroundSyncStatus(SharedPreferences p) {
+    _backgroundSyncLastRunAt = p.getInt('backgroundSyncLastRunAt');
+    _backgroundSyncLastResult = switch (p.getString(
+      'backgroundSyncLastResult',
+    )) {
+      'success' => BackgroundSyncResult.success,
+      'skipped' => BackgroundSyncResult.skipped,
+      'failed' => BackgroundSyncResult.failed,
+      _ => null,
+    };
+    _backgroundSyncLastScanned = p.getInt('backgroundSyncLastScanned') ?? 0;
+    _backgroundSyncLastQueued = p.getInt('backgroundSyncLastQueued') ?? 0;
+    _backgroundSyncLastSkipped = p.getInt('backgroundSyncLastSkipped') ?? 0;
+    _backgroundSyncLastMessage = p.getString('backgroundSyncLastMessage');
+  }
+
+  /// Refreshes only the background-sync status, so a check that finished in a
+  /// background isolate while redv was paused is shown without restarting.
+  Future<void> reloadBackgroundSyncStatus() async {
+    final p = await SharedPreferences.getInstance();
+    _readBackgroundSyncStatus(p);
+    notifyListeners();
+  }
+
+  /// Persists the outcome of one background saved-posts check.
+  Future<void> recordBackgroundSync({
+    required BackgroundSyncResult result,
+    DateTime? at,
+    int scanned = 0,
+    int queued = 0,
+    int skipped = 0,
+    String? message,
+  }) async {
+    _backgroundSyncLastRunAt = (at ?? DateTime.now()).millisecondsSinceEpoch;
+    _backgroundSyncLastResult = result;
+    _backgroundSyncLastScanned = scanned;
+    _backgroundSyncLastQueued = queued;
+    _backgroundSyncLastSkipped = skipped;
+    _backgroundSyncLastMessage = message;
+    notifyListeners();
+    final p = _prefs;
+    if (p == null) return;
+    await p.setInt('backgroundSyncLastRunAt', _backgroundSyncLastRunAt!);
+    await p.setString('backgroundSyncLastResult', result.name);
+    await p.setInt('backgroundSyncLastScanned', scanned);
+    await p.setInt('backgroundSyncLastQueued', queued);
+    await p.setInt('backgroundSyncLastSkipped', skipped);
+    if (message == null || message.isEmpty) {
+      await p.remove('backgroundSyncLastMessage');
+    } else {
+      await p.setString('backgroundSyncLastMessage', message);
+    }
   }
 
   Future<void> setOnboarded(bool value) async {
