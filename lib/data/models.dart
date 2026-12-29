@@ -200,6 +200,7 @@ enum QueueStatus {
   done,
   failed,
   canceled,
+  unavailable,
 }
 
 QueueStatus queueStatusFromDb(String? value) => QueueStatus.values.firstWhere(

@@ -85,6 +85,7 @@ class L10n {
     'processing': 'Processing',
     'queued': 'Queued',
     'failed': 'Failed',
+    'unavailable': 'Unavailable',
     'completed': 'Completed',
     'download_failed': 'Download failed',
     'delete_confirm': 'Delete this item?',

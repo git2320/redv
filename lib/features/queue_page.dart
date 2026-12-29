@@ -55,9 +55,10 @@ class _QueueTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l = L10n.of(context);
     final theme = Theme.of(context);
     final downloads = context.read<DownloadService>();
-    final (icon, color, label) = _status(theme);
+    final (icon, color, label) = _status(theme, l);
 
     return Card(
       child: Padding(
@@ -95,7 +96,9 @@ class _QueueTile extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 11,
-                      color: item.status == QueueStatus.failed
+                      color:
+                          item.status == QueueStatus.failed ||
+                              item.status == QueueStatus.unavailable
                           ? theme.colorScheme.error
                           : theme.colorScheme.onSurface.withValues(alpha: 0.5),
                     ),
@@ -137,7 +140,7 @@ class _QueueTile extends StatelessWidget {
     );
   }
 
-  (IconData, Color, String) _status(ThemeData theme) {
+  (IconData, Color, String) _status(ThemeData theme, L10n l) {
     return switch (item.status) {
       QueueStatus.queued => (
         Icons.schedule_rounded,
@@ -173,6 +176,11 @@ class _QueueTile extends StatelessWidget {
         Icons.block_rounded,
         theme.colorScheme.onSurfaceVariant,
         'Canceled',
+      ),
+      QueueStatus.unavailable => (
+        Icons.link_off_rounded,
+        theme.colorScheme.onSurfaceVariant,
+        l.t('unavailable'),
       ),
     };
   }

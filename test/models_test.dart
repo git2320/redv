@@ -79,6 +79,21 @@ void main() {
     expect(failed.copyWith(clearError: true).error, isNull);
   });
 
+  test('unavailable queue items are finished and survive a round-trip', () {
+    const gone = QueueItem(
+      id: 9,
+      url: 'https://example.com/deleted',
+      title: 'gone',
+      status: QueueStatus.unavailable,
+      error: 'This media is no longer available.',
+      createdAt: 10,
+    );
+    final restored = QueueItem.fromMap(gone.toMap());
+    expect(restored.status, QueueStatus.unavailable);
+    expect(restored.isActive, isFalse);
+    expect(restored.error, gone.error);
+  });
+
   test('unknown enum values fall back safely', () {
     expect(mediaKindFromDb('nope'), MediaKind.video);
     expect(mediaKindFromDb(null), MediaKind.video);

@@ -28,6 +28,16 @@ import 'memory_monitor.dart';
 import 'thumbnail_service.dart';
 import 'vault_service.dart';
 
+/// A link whose source page or media has clearly been removed and has no
+/// usable fallback, so automatic retries cannot bring it back.
+class MediaUnavailableException implements Exception {
+  const MediaUnavailableException(this.message);
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 /// Resolves links, downloads streams, muxes DASH audio+video and files the
 /// result into the library.
 class DownloadService extends ChangeNotifier {
@@ -686,11 +696,13 @@ class DownloadService extends ChangeNotifier {
     } catch (e) {
       AppLogger.log('download', '${item.url}: ${_shortError(e)}');
       final canceled = e is DioException && CancelToken.isCancel(e);
+      final status = canceled
+          ? QueueStatus.canceled
+          : isPermanentFailure(e)
+          ? QueueStatus.unavailable
+          : QueueStatus.failed;
       await queue.update(
-        current.copyWith(
-          status: canceled ? QueueStatus.canceled : QueueStatus.failed,
-          error: _failureMessage(e),
-        ),
+        current.copyWith(status: status, error: failureMessageFor(e)),
       );
     } finally {
       _claimedMedia.removeAll(claimedMedia);
@@ -722,25 +734,92 @@ class DownloadService extends ChangeNotifier {
     return clean(error);
   }
 
-  static String _failureMessage(Object error) {
+  static const _gonePatterns = <String>[
+    'http 404',
+    'http 410',
+    '404:',
+    '410:',
+    'not found',
+    'no longer available',
+    'has been removed',
+    'has been deleted',
+    'video unavailable',
+    'does not exist',
+    'does not look like a link',
+    'no downloadable media',
+    'no downloadable video',
+    'no media redv can download',
+  ];
+
+  static bool _looksPermanentlyGone(String message) {
+    final lower = message.toLowerCase();
+    return _gonePatterns.any(lower.contains);
+  }
+
+  /// True when the source or media is gone rather than temporarily failing.
+  /// Automatic saved-post sync will not keep retrying these entries forever.
+  static bool isPermanentFailure(Object error) {
+    if (error is MediaUnavailableException) return true;
+    if (error is DioException) {
+      final status = error.response?.statusCode;
+      return status == 404 || status == 410;
+    }
+    if (error is RedditException) {
+      // A yt-dlp failure with Reddit fallbacks attached is kept retryable
+      // unless [_resolveYtdlp] confirmed that no fallback could work.
+      if (error.message.startsWith('yt-dlp:')) return false;
+      return _looksPermanentlyGone(error.message);
+    }
+    if (error is XException) return _looksPermanentlyGone(error.message);
+    if (error is PinterestException) {
+      return _looksPermanentlyGone(error.message);
+    }
+    if (error is YtdlpException) return _looksPermanentlyGone(error.message);
+    return false;
+  }
+
+  /// User-facing explanation for a failed download.
+  static String failureMessageFor(Object error) {
+    if (error is MediaUnavailableException) return error.message;
     if (error is RedditException) return error.message;
     if (error is XException) return error.message;
     if (error is PinterestException) return error.message;
+    if (error is YtdlpException) return error.message;
     if (error is DioException) {
       if (CancelToken.isCancel(error)) return 'Canceled';
       final status = error.response?.statusCode;
+      if (status == 401) {
+        return 'This site needs you to sign in. Open the page in Browser, '
+            'sign in, then retry (HTTP 401).';
+      }
+      if (status == 403) return 'The site refused the download (HTTP 403).';
       if (status == 404 || status == 410) {
         return 'This media is no longer available (HTTP $status).';
       }
-      if (status == 403) return 'The site refused the download (HTTP 403).';
+      if (status == 408) {
+        return 'The server did not respond in time. Try again.';
+      }
       if (status == 429) {
         return 'The site is rate-limiting downloads. Try again later (HTTP 429).';
       }
+      if (status != null && status >= 500) {
+        return 'The site is having trouble right now (HTTP $status). '
+            'Try again later.';
+      }
+      if (status != null && status >= 400) {
+        return 'The site rejected the download request (HTTP $status).';
+      }
       final inner = error.error;
-      if (inner is SocketException &&
-          (inner.osError?.errorCode == 7 ||
-              inner.message.contains('Failed host lookup'))) {
-        return 'Cannot reach the server (DNS lookup failed). '
+      if (inner is HandshakeException) {
+        return 'Could not establish a secure connection to the server.';
+      }
+      if (inner is SocketException) {
+        if (inner.osError?.errorCode == 7 ||
+            inner.message.contains('Failed host lookup')) {
+          return 'Cannot reach the server (DNS lookup failed). '
+              'Check your internet connection.';
+        }
+        return 'Could not connect to the server. '
             'Check your internet connection.';
       }
       if (error.type == DioExceptionType.connectionTimeout ||
@@ -751,11 +830,15 @@ class DownloadService extends ChangeNotifier {
       if (error.type == DioExceptionType.connectionError) {
         return 'No internet connection.';
       }
-      if (status != null && status >= 400) {
-        return 'The site returned HTTP $status.';
-      }
+      return 'The download was interrupted or the server could not be reached.';
     }
-    return 'Download failed';
+    if (error is FileSystemException) {
+      return 'Could not save the file on this device. '
+          'Check free storage and try again.';
+    }
+    if (error is StateError) return error.message;
+    final detail = _shortError(error);
+    return detail.isEmpty ? 'Download failed.' : 'Download failed: $detail';
   }
 
   /// Downloads an image. Pinterest `originals` files can be missing on private
@@ -883,6 +966,12 @@ class DownloadService extends ChangeNotifier {
       }
     }
     if (failure is YtdlpException) {
+      if (link.fallbacks.isEmpty && _looksPermanentlyGone(failure.message)) {
+        throw MediaUnavailableException(
+          'This video is gone from its source page and Reddit has no preview. '
+          '(yt-dlp: ${failure.message})',
+        );
+      }
       throw RedditException('yt-dlp: ${failure.message}');
     }
     throw failure!;
