@@ -13,7 +13,7 @@ import 'config.dart';
 class AppLogger {
   AppLogger._();
 
-  static const _fileName = 'redv_debug.log';
+  static const fileName = 'redv_debug.log';
   static const _maxBytes = 512 * 1024;
   static File? _file;
   static Future<void> _writes = Future<void>.value();
@@ -21,7 +21,7 @@ class AppLogger {
   static Future<void> init() async {
     try {
       final dir = await getApplicationSupportDirectory();
-      _file = File(p.join(dir.path, _fileName));
+      _file = File(p.join(dir.path, fileName));
       FlutterError.onError = (details) {
         log('flutter', '${details.exception}\n${details.stack}');
         FlutterError.presentError(details);
@@ -53,6 +53,11 @@ class AppLogger {
       }
       await file.writeAsString(line, mode: FileMode.append);
     } catch (_) {}
+  }
+
+  /// Waits for pending log writes before the log file is moved or removed.
+  static Future<void> flush() async {
+    await _writes;
   }
 
   /// Returns the current log file, creating an empty one if needed.

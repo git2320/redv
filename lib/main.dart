@@ -22,6 +22,7 @@ import 'services/background_sync.dart';
 import 'services/backup_service.dart';
 import 'services/download_service.dart';
 import 'services/memory_monitor.dart';
+import 'services/storage_service.dart';
 import 'services/thumbnail_service.dart';
 import 'services/tools_service.dart';
 import 'services/vault_service.dart';
@@ -74,6 +75,7 @@ Future<void> main() async {
   final tools = ToolsService(settings);
   final playback = PlaybackStore();
   final backup = BackupService(settings: settings, library: media);
+  final storage = StorageService(settings: settings, library: media);
   final autoSync = SavedAutoSync(
     settings: settings,
     account: account,
@@ -92,6 +94,7 @@ Future<void> main() async {
         Provider.value(value: tools),
         Provider.value(value: playback),
         Provider.value(value: backup),
+        Provider.value(value: storage),
         ChangeNotifierProvider.value(value: account),
         ChangeNotifierProvider.value(value: autoSync),
         Provider.value(value: reddit),
