@@ -12,12 +12,12 @@ enum ToolOp { mp3, compress, trim, gifToMp4, convert }
 
 extension ToolOpX on ToolOp {
   String get title => switch (this) {
-        ToolOp.mp3 => 'Extract audio (MP3)',
-        ToolOp.compress => 'Compress',
-        ToolOp.trim => 'Trim',
-        ToolOp.gifToMp4 => 'GIF to MP4',
-        ToolOp.convert => 'Convert to MP4',
-      };
+    ToolOp.mp3 => 'Extract audio (MP3)',
+    ToolOp.compress => 'Compress',
+    ToolOp.trim => 'Trim',
+    ToolOp.gifToMp4 => 'GIF to MP4',
+    ToolOp.convert => 'Convert to MP4',
+  };
 }
 
 class ToolResult {
@@ -61,13 +61,19 @@ class ToolsService {
         ]);
       case ToolOp.trim:
         final end = endMs > startMs ? endMs : 0;
-        final duration = end > 0 ? ((end - startMs) / 1000).toStringAsFixed(3) : null;
+        final duration = end > 0
+            ? ((end - startMs) / 1000).toStringAsFixed(3)
+            : null;
         if (duration != null) {
-          commands.add('-y -ss ${(startMs / 1000).toStringAsFixed(3)} -i "$input" -t $duration '
-              '-c copy -avoid_negative_ts make_zero "$output"');
+          commands.add(
+            '-y -ss ${(startMs / 1000).toStringAsFixed(3)} -i "$input" -t $duration '
+            '-c copy -avoid_negative_ts make_zero "$output"',
+          );
         } else {
-          commands.add('-y -ss ${(startMs / 1000).toStringAsFixed(3)} -i "$input" '
-              '-c copy -avoid_negative_ts make_zero "$output"');
+          commands.add(
+            '-y -ss ${(startMs / 1000).toStringAsFixed(3)} -i "$input" '
+            '-c copy -avoid_negative_ts make_zero "$output"',
+          );
         }
       case ToolOp.gifToMp4:
         commands.addAll([
@@ -110,7 +116,9 @@ class ToolsService {
         final session = await FFmpegKit.execute('-i "$path"');
         final logs = await session.getOutput();
         if (logs == null) return 0;
-        final match = RegExp(r'Duration:\s*(\d+):(\d+):(\d+)\.(\d+)').firstMatch(logs);
+        final match = RegExp(
+          r'Duration:\s*(\d+):(\d+):(\d+)\.(\d+)',
+        ).firstMatch(logs);
         if (match == null) return 0;
         final h = int.parse(match.group(1)!);
         final m = int.parse(match.group(2)!);

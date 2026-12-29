@@ -129,7 +129,8 @@ class SettingsPage extends StatelessWidget {
           SectionTile(
             icon: Icons.storage_rounded,
             title: 'Storage used',
-            subtitle: '${formatBytes(store.totalBytes)} · ${store.library.length} items',
+            subtitle:
+                '${formatBytes(store.totalBytes)} · ${store.library.length} items',
           ),
           SectionTile(
             icon: Icons.delete_rounded,
@@ -143,8 +144,8 @@ class SettingsPage extends StatelessWidget {
             title: 'Reddit account',
             subtitle: account.connected
                 ? (account.username == null || account.username!.isEmpty
-                    ? 'Connected'
-                    : 'u/${account.username}')
+                      ? 'Connected'
+                      : 'u/${account.username}')
                 : 'Connect to fetch your saved posts',
             onTap: () => pushPage(context, const RedditAccountPage()),
           ),
@@ -174,8 +175,8 @@ class SettingsPage extends StatelessWidget {
             title: 'X account',
             subtitle: xAccount.connected
                 ? (xAccount.username == null || xAccount.username!.isEmpty
-                    ? 'Connected'
-                    : '@${xAccount.username}')
+                      ? 'Connected'
+                      : '@${xAccount.username}')
                 : 'Connect to import media from your account',
             onTap: () => pushPage(context, const XAccountPage()),
           ),
@@ -236,7 +237,8 @@ class SettingsPage extends StatelessWidget {
           SectionTile(
             icon: Icons.info_rounded,
             title: l.t('about'),
-            subtitle: '${AppConfig.appName} ${AppConfig.version} · ${AppConfig.packageId}',
+            subtitle:
+                '${AppConfig.appName} ${AppConfig.version} · ${AppConfig.packageId}',
             onTap: () => _about(context),
           ),
           SectionTile(
@@ -258,7 +260,10 @@ class SettingsPage extends StatelessWidget {
           Center(
             child: Text(
               AppConfig.tagline,
-              style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withValues(alpha: 0.35)),
+              style: TextStyle(
+                fontSize: 11,
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.35),
+              ),
             ),
           ),
         ],
@@ -288,7 +293,9 @@ class SettingsPage extends StatelessWidget {
                   ThemeMode.system => Icons.brightness_auto_rounded,
                 }),
                 title: Text(entry.value),
-                trailing: settings.themeMode == entry.key ? const Icon(Icons.check_rounded) : null,
+                trailing: settings.themeMode == entry.key
+                    ? const Icon(Icons.check_rounded)
+                    : null,
                 onTap: () => Navigator.pop(context, entry.key),
               ),
           ],
@@ -310,7 +317,9 @@ class SettingsPage extends StatelessWidget {
             for (final entry in L10n.languageNames.entries)
               ListTile(
                 title: Text(entry.value),
-                trailing: settings.locale == entry.key ? const Icon(Icons.check_rounded) : null,
+                trailing: settings.locale == entry.key
+                    ? const Icon(Icons.check_rounded)
+                    : null,
                 onTap: () => Navigator.pop(context, entry.key),
               ),
           ],
@@ -322,7 +331,9 @@ class SettingsPage extends StatelessWidget {
 
   Future<void> _pickFolder(BuildContext context) async {
     final settings = context.read<Settings>();
-    final dir = await FilePicker.getDirectoryPath(dialogTitle: 'Choose download folder');
+    final dir = await FilePicker.getDirectoryPath(
+      dialogTitle: 'Choose download folder',
+    );
     if (dir == null || !context.mounted) return;
     try {
       await ensureDir(dir);
@@ -331,7 +342,10 @@ class SettingsPage extends StatelessWidget {
       await probe.delete();
     } catch (_) {
       if (context.mounted) {
-        showSnack(context, 'That folder is not writable. Pick a folder inside this app or use the default.');
+        showSnack(
+          context,
+          'That folder is not writable. Pick a folder inside this app or use the default.',
+        );
       }
       return;
     }
@@ -340,14 +354,21 @@ class SettingsPage extends StatelessWidget {
   }
 
   Future<void> _backup(BuildContext context) async {
-    final dir = await FilePicker.getDirectoryPath(dialogTitle: 'Where should the backup go?');
+    final dir = await FilePicker.getDirectoryPath(
+      dialogTitle: 'Where should the backup go?',
+    );
     if (dir == null || !context.mounted) return;
     final backup = context.read<BackupService>();
     showDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (context) => const Center(
-        child: Card(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator())),
+        child: Card(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: CircularProgressIndicator(),
+          ),
+        ),
       ),
     );
     try {
@@ -363,7 +384,10 @@ class SettingsPage extends StatelessWidget {
   }
 
   Future<void> _restore(BuildContext context) async {
-    final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['zip']);
+    final picked = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['zip'],
+    );
     final path = picked.isEmpty ? null : picked.first.path;
     if (path == null || !context.mounted) return;
     final backup = context.read<BackupService>();
@@ -378,7 +402,8 @@ class SettingsPage extends StatelessWidget {
   Future<void> _shareDiagnostics(BuildContext context) async {
     final file = await AppLogger.export();
     if (file == null) {
-      if (context.mounted) showSnack(context, 'No diagnostic log is available yet');
+      if (context.mounted)
+        showSnack(context, 'No diagnostic log is available yet');
       return;
     }
     await SharePlus.instance.share(
@@ -395,23 +420,33 @@ class SettingsPage extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Your Reddit, X and Pinterest media library.',
-                style: TextStyle(fontSize: 13)),
+            const Text(
+              'Your Reddit, X and Pinterest media library.',
+              style: TextStyle(fontSize: 13),
+            ),
             const SizedBox(height: 12),
-            Text('Version ${AppConfig.version} · ${AppConfig.packageId}',
-                style: const TextStyle(fontSize: 12)),
+            Text(
+              'Version ${AppConfig.version} · ${AppConfig.packageId}',
+              style: const TextStyle(fontSize: 12),
+            ),
             const SizedBox(height: 16),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.privacy_tip_rounded),
               title: const Text('Privacy policy'),
-              onTap: () => launchUrl(Uri.parse(AppConfig.privacyUrl), mode: LaunchMode.externalApplication),
+              onTap: () => launchUrl(
+                Uri.parse(AppConfig.privacyUrl),
+                mode: LaunchMode.externalApplication,
+              ),
             ),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.description_rounded),
               title: const Text('Terms of use'),
-              onTap: () => launchUrl(Uri.parse(AppConfig.termsUrl), mode: LaunchMode.externalApplication),
+              onTap: () => launchUrl(
+                Uri.parse(AppConfig.termsUrl),
+                mode: LaunchMode.externalApplication,
+              ),
             ),
             const Text(
               'redv is an independent, from-scratch client. It is not affiliated with Reddit, X or Pinterest.',
@@ -419,7 +454,12 @@ class SettingsPage extends StatelessWidget {
             ),
           ],
         ),
-        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+        ],
       ),
     );
   }

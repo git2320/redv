@@ -10,9 +10,11 @@ class QueueStore extends ChangeNotifier {
   final List<QueueItem> _items = [];
 
   List<QueueItem> get items => List.unmodifiable(_items);
-  List<QueueItem> get active => _items.where((e) => e.isActive).toList(growable: false);
-  List<QueueItem> get pending =>
-      _items.where((e) => e.status == QueueStatus.queued).toList(growable: false);
+  List<QueueItem> get active =>
+      _items.where((e) => e.isActive).toList(growable: false);
+  List<QueueItem> get pending => _items
+      .where((e) => e.status == QueueStatus.queued)
+      .toList(growable: false);
 
   Future<void> load() async {
     final db = await _db.database;
@@ -39,7 +41,12 @@ class QueueStore extends ChangeNotifier {
 
   Future<void> update(QueueItem item) async {
     final db = await _db.database;
-    await db.update('queue', item.toMap()..remove('id'), where: 'id = ?', whereArgs: [item.id]);
+    await db.update(
+      'queue',
+      item.toMap()..remove('id'),
+      where: 'id = ?',
+      whereArgs: [item.id],
+    );
     final index = _items.indexWhere((e) => e.id == item.id);
     if (index >= 0) {
       _items[index] = item;
@@ -56,12 +63,21 @@ class QueueStore extends ChangeNotifier {
 
   Future<void> clearFinished() async {
     final done = _items
-        .where((e) => e.status == QueueStatus.done || e.status == QueueStatus.failed || e.status == QueueStatus.canceled)
+        .where(
+          (e) =>
+              e.status == QueueStatus.done ||
+              e.status == QueueStatus.failed ||
+              e.status == QueueStatus.canceled,
+        )
         .map((e) => e.id)
         .toList();
     if (done.isEmpty) return;
     final db = await _db.database;
-    await db.delete('queue', where: 'id IN (${List.filled(done.length, '?').join(',')})', whereArgs: done);
+    await db.delete(
+      'queue',
+      where: 'id IN (${List.filled(done.length, '?').join(',')})',
+      whereArgs: done,
+    );
     _items.removeWhere((e) => done.contains(e.id));
     notifyListeners();
   }

@@ -93,10 +93,14 @@ class _PinterestLoginPageState extends State<PinterestLoginPage> {
         return;
       }
       final username = await _readUsername();
-      await account.connect(PinterestCookies.encode(cookies), username: username);
+      await account.connect(
+        PinterestCookies.encode(cookies),
+        username: username,
+      );
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
-      if (mounted) showSnack(context, 'Could not read the Pinterest session: $e');
+      if (mounted)
+        showSnack(context, 'Could not read the Pinterest session: $e');
     } finally {
       if (mounted) setState(() => _checking = false);
     }

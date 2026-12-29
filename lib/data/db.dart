@@ -48,7 +48,9 @@ class AppDb {
       )
     ''');
     await db.execute('CREATE INDEX idx_media_created ON media(created DESC)');
-    await db.execute('CREATE INDEX idx_media_collection ON media(collectionId)');
+    await db.execute(
+      'CREATE INDEX idx_media_collection ON media(collectionId)',
+    );
     await db.execute('CREATE INDEX idx_media_vaulted ON media(vaulted)');
     await db.execute('CREATE INDEX idx_media_mediaurl ON media(mediaUrl)');
 
@@ -87,7 +89,9 @@ class AppDb {
       // Stores the direct media URL so the same photo or video is not saved
       // again when it shows up under another post or tweet.
       await db.execute('ALTER TABLE media ADD COLUMN mediaUrl TEXT');
-      await db.execute('CREATE INDEX IF NOT EXISTS idx_media_mediaurl ON media(mediaUrl)');
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_media_mediaurl ON media(mediaUrl)',
+      );
     }
     if (oldVersion < 4) {
       await _createPinterestHistory(db);

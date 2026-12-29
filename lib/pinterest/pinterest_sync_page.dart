@@ -136,7 +136,6 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
     })()
   ''';
 
-
   /// Reads the board links on the profile/saved page. Runs in the WebView so
   /// the scrolled grid is paginated exactly as the user sees it.
   static const _boardsJs = r"""
@@ -285,7 +284,8 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
     if (waiting != null) {
       var boardPath = '';
       try {
-        boardPath = Uri.tryParse(await _controller.currentUrl() ?? '')?.path ?? '';
+        boardPath =
+            Uri.tryParse(await _controller.currentUrl() ?? '')?.path ?? '';
       } catch (_) {}
       if (_isLoginPath(boardPath)) {
         if (!waiting.isCompleted) waiting.complete();
@@ -316,7 +316,8 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
     // keep the stored jar current before resolving private pins with it.
     await _refreshSession();
     if (!mounted) return;
-    final defaultTab = path.isEmpty ||
+    final defaultTab =
+        path.isEmpty ||
         path == '/' ||
         path.endsWith('_saved') ||
         path.endsWith('_saved/');
@@ -392,10 +393,7 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
     } catch (_) {
       if (!done.isCompleted) done.complete();
     }
-    await done.future.timeout(
-      const Duration(seconds: 30),
-      onTimeout: () {},
-    );
+    await done.future.timeout(const Duration(seconds: 30), onTimeout: () {});
     _pageDone = null;
     if (!mounted) return;
     // Give the grid JavaScript a moment to paint its first cards.
@@ -444,7 +442,7 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
       AppLogger.log(
         'pinterest',
         'board ${i + 1}/${_boards.length} ${_boards[i]} added '
-        '${_pins.length - before} pins (${_pins.length} total)',
+            '${_pins.length - before} pins (${_pins.length} total)',
       );
     }
     if (!mounted) return;
@@ -757,7 +755,6 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
       } catch (_) {}
       await Future<void>.delayed(const Duration(milliseconds: 780));
     }
-
   }
 
   /// How many pin pages are fetched at once. Six keeps a long board moving
@@ -916,8 +913,11 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
         await Future<void>.delayed(const Duration(milliseconds: 120));
         if (!mounted) return null;
         final probes = await _readPinProbes(key);
-        for (final entry
-            in const [('r', 'resource'), ('g', 'graphql'), ('h', 'page')]) {
+        for (final entry in const [
+          ('r', 'resource'),
+          ('g', 'graphql'),
+          ('h', 'page'),
+        ]) {
           final suffix = entry.$1;
           if (done.contains(suffix)) continue;
           final probe = probes[suffix];
@@ -940,24 +940,18 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
             AppLogger.log(
               'pinterest',
               'pin $id resolved through WebView $source '
-              '(${pin.media.length} media)',
+                  '(${pin.media.length} media)',
             );
             return pin;
           }
-          AppLogger.log(
-            'pinterest',
-            'pin $id $source response had no media',
-          );
+          AppLogger.log('pinterest', 'pin $id $source response had no media');
         }
         if (done.length >= 3) return null;
       }
       return null;
     }
 
-    Future<PinterestPin?> _webviewPin(
-      String id,
-      PinterestClient client,
-    ) async {
+    Future<PinterestPin?> _webviewPin(String id, PinterestClient client) async {
       if (_webActive >= _webWorkers) {
         final wait = Completer<void>();
         _webQueue.add(wait);
@@ -1020,11 +1014,8 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
           if (pin.media.isEmpty) {
             try {
               await serial(
-                () => history.markSeen(
-                  id,
-                  source: 'saved',
-                  account: accountName,
-                ),
+                () =>
+                    history.markSeen(id, source: 'saved', account: accountName),
               );
             } catch (_) {}
             _skipped++;
@@ -1041,8 +1032,7 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
         if (mounted) {
           setState(() {
             _progress = checked / total;
-            _status =
-                'Checked $checked of $total pins · $_queuedMedia media';
+            _status = 'Checked $checked of $total pins · $_queuedMedia media';
           });
         }
       }
@@ -1214,7 +1204,8 @@ class _PinterestSyncPageState extends State<PinterestSyncPage> {
 
   Widget _errorView(ColorScheme colors) {
     final account = context.read<PinterestAccount>();
-    final needsUsername = account.connected &&
+    final needsUsername =
+        account.connected &&
         PinterestClient.savedUrlFor(account.username) == null;
     return ListView(
       padding: const EdgeInsets.fromLTRB(24, 48, 24, 24),

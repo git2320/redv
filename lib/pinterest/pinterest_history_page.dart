@@ -79,9 +79,7 @@ class _PinterestHistoryPageState extends State<PinterestHistoryPage> {
     if (pinUrl.isEmpty) return;
     final queue = context.read<QueueStore>();
     final downloads = context.read<DownloadService>();
-    final matches = queue.items
-        .where((entry) => entry.url == pinUrl)
-        .toList();
+    final matches = queue.items.where((entry) => entry.url == pinUrl).toList();
     try {
       if (matches.isNotEmpty) {
         matches.sort((a, b) => b.createdAt.compareTo(a.createdAt));

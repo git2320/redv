@@ -40,8 +40,7 @@ class YtdlpFormat {
   final String note;
   final Map<String, String> headers;
 
-  bool get hasVideo =>
-      (vcodec.isNotEmpty && vcodec != 'none') || height > 0;
+  bool get hasVideo => (vcodec.isNotEmpty && vcodec != 'none') || height > 0;
   bool get hasAudio => acodec.isNotEmpty && acodec != 'none';
 
   bool get isHls {
@@ -145,7 +144,9 @@ class YtdlpInfo {
       pageUrl: url,
       title: title,
       formats: formats,
-      thumbnail: _text(root['thumbnail']).isEmpty ? null : _text(root['thumbnail']),
+      thumbnail: _text(root['thumbnail']).isEmpty
+          ? null
+          : _text(root['thumbnail']),
       durationMs: (duration * 1000).round(),
       extractor: _text(root['extractor_key']),
     );
@@ -233,7 +234,9 @@ class YtdlpInfo {
 
   YtdlpFormat? _bestAudio() {
     final audio = formats
-        .where((format) => format.hasAudio && !format.hasVideo && !format.isDash)
+        .where(
+          (format) => format.hasAudio && !format.hasVideo && !format.isDash,
+        )
         .toList(growable: false);
     if (audio.isEmpty) return null;
     audio.sort((a, b) {
@@ -261,18 +264,19 @@ class YtdlpInfo {
   }
 
   static int _audioRank(YtdlpFormat format) => switch (format.ext) {
-        'm4a' => 3,
-        'mp3' => 2,
-        'webm' || 'opus' => 1,
-        _ => 0,
-      };
+    'm4a' => 3,
+    'mp3' => 2,
+    'webm' || 'opus' => 1,
+    _ => 0,
+  };
 
   /// Picks between two renditions of the same height: a direct file that
   /// already has audio first, then HLS, then a video-only stream. Within the
   /// same kind, a codec Android plays without re-encoding wins.
   static bool _preferVideo(YtdlpFormat candidate, YtdlpFormat current) {
-    final container =
-        _containerRank(candidate).compareTo(_containerRank(current));
+    final container = _containerRank(
+      candidate,
+    ).compareTo(_containerRank(current));
     if (container != 0) return container > 0;
     final codec = _codecRank(candidate).compareTo(_codecRank(current));
     if (codec != 0) return codec > 0;

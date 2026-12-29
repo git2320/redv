@@ -52,29 +52,31 @@ class MemorySnapshot {
   final int bookmarks;
 
   Map<String, Object?> toJson() => {
-        'at': at.toIso8601String(),
-        'reason': reason,
-        'rss': rss,
-        'pss': pss,
-        'javaUsed': javaUsed,
-        'javaMax': javaMax,
-        'nativePss': nativePss,
-        'imageCache': imageCacheBytes,
-        'systemAvailable': systemAvailable,
-        'systemTotal': systemTotal,
-        'lowMemory': lowMemory,
-        'openTabs': openTabs,
-        'activeDownloads': activeDownloads,
-        'libraryItems': libraryItems,
-        'historyItems': historyItems,
-        'bookmarks': bookmarks,
-      };
+    'at': at.toIso8601String(),
+    'reason': reason,
+    'rss': rss,
+    'pss': pss,
+    'javaUsed': javaUsed,
+    'javaMax': javaMax,
+    'nativePss': nativePss,
+    'imageCache': imageCacheBytes,
+    'systemAvailable': systemAvailable,
+    'systemTotal': systemTotal,
+    'lowMemory': lowMemory,
+    'openTabs': openTabs,
+    'activeDownloads': activeDownloads,
+    'libraryItems': libraryItems,
+    'historyItems': historyItems,
+    'bookmarks': bookmarks,
+  };
 }
 
 String _mb(int bytes) {
   if (bytes <= 0) return '0 MB';
   final value = bytes / (1024 * 1024);
-  return value >= 100 ? '${value.round()} MB' : '${value.toStringAsFixed(1)} MB';
+  return value >= 100
+      ? '${value.round()} MB'
+      : '${value.toStringAsFixed(1)} MB';
 }
 
 /// Periodically samples process memory and writes it to the debug log.
@@ -118,8 +120,9 @@ class MemoryMonitor extends ChangeNotifier {
   int get openTabs => _openTabs;
 
   /// Growth of Dart RSS since the baseline was taken (first sample or reset).
-  int get growthBytes =>
-      _baselineRss == null || _latest == null ? 0 : _latest!.rss - _baselineRss!;
+  int get growthBytes => _baselineRss == null || _latest == null
+      ? 0
+      : _latest!.rss - _baselineRss!;
 
   /// Registers a callback that returns screen counts for every sample. Kept as
   /// a callback so the monitor does not depend on any store.
@@ -150,9 +153,7 @@ class MemoryMonitor extends ChangeNotifier {
     }
   }
 
-  Future<void> start({
-    Duration interval = const Duration(seconds: 60),
-  }) async {
+  Future<void> start({Duration interval = const Duration(seconds: 60)}) async {
     _interval = interval;
     _startedAt = DateTime.now();
     await sample(reason: 'start');
@@ -217,7 +218,7 @@ class MemoryMonitor extends ChangeNotifier {
       AppLogger.log(
         'memory',
         'image cache cleared (${_mb(before)} -> '
-        '${_mb(cache.currentSizeBytes)}) - $reason',
+            '${_mb(cache.currentSizeBytes)}) - $reason',
       );
     } catch (_) {}
   }
@@ -297,7 +298,8 @@ class MemoryMonitor extends ChangeNotifier {
       // and initial images. Let the baseline follow that startup warm-up so it
       // is not mistaken for a leak on a pause/resume sample.
       final started = _startedAt;
-      final warmingUp = started != null &&
+      final warmingUp =
+          started != null &&
           DateTime.now().difference(started) < const Duration(minutes: 3);
       final baseline = _baselineRss;
       if (baseline == null || baseline <= 0 || warmingUp) {
@@ -318,7 +320,8 @@ class MemoryMonitor extends ChangeNotifier {
       final growth = rss - (_baselineRss ?? rss);
       // Downloads, thumbnails and freshly decoded GIFs raise RSS temporarily.
       // Only count quiet idle samples so a burst is not labelled a leak.
-      final idle = activeDownloads == 0 &&
+      final idle =
+          activeDownloads == 0 &&
           reason != 'download finished' &&
           !_heavyRecently;
       if (!idle || warmingUp) {
@@ -327,7 +330,8 @@ class MemoryMonitor extends ChangeNotifier {
         _overThreshold++;
         if (_overThreshold >= _leakSamples) {
           final now = DateTime.now().millisecondsSinceEpoch;
-          if (now - _lastLeakLogAt > const Duration(minutes: 5).inMilliseconds) {
+          if (now - _lastLeakLogAt >
+              const Duration(minutes: 5).inMilliseconds) {
             _lastLeakLogAt = now;
             AppLogger.log(
               'memory',

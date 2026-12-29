@@ -22,7 +22,12 @@ MediaSource mediaSourceOf(MediaItem item) {
 }
 
 bool _isRedditHost(String host) {
-  const exact = {'reddit.com', 'redd.it', 'redditmedia.com', 'redditstatic.com'};
+  const exact = {
+    'reddit.com',
+    'redd.it',
+    'redditmedia.com',
+    'redditstatic.com',
+  };
   const suffixes = [
     '.reddit.com',
     '.redd.it',

@@ -79,10 +79,8 @@ class _MediaViewerPageState extends State<MediaViewerPage> {
         itemBuilder: (context, index) => MediaViewerTile(
           item: widget.items[index],
           active: index == _index,
-          onRequestInfo: () => pushPage(
-            context,
-            ItemDetailsPage(item: widget.items[index]),
-          ),
+          onRequestInfo: () =>
+              pushPage(context, ItemDetailsPage(item: widget.items[index])),
         ),
       ),
     );
@@ -162,7 +160,9 @@ class _MediaViewerTileState extends State<MediaViewerTile> {
       _playback = playback;
       var path = widget.item.path;
       if (widget.item.vaulted) {
-        final file = await context.read<VaultService>().openForPlayback(widget.item);
+        final file = await context.read<VaultService>().openForPlayback(
+          widget.item,
+        );
         path = file.path;
       }
       if (widget.item.kind == MediaKind.video) {
@@ -184,7 +184,8 @@ class _MediaViewerTileState extends State<MediaViewerTile> {
           final saved = await playback.position(id);
           if (saved != null &&
               saved > 5000 &&
-              controller.value.duration > Duration(milliseconds: saved + 5000)) {
+              controller.value.duration >
+                  Duration(milliseconds: saved + 5000)) {
             await controller.seekTo(Duration(milliseconds: saved));
             _resumed = true;
           }
@@ -315,52 +316,91 @@ class _MediaViewerTileState extends State<MediaViewerTile> {
             children: [
               const Padding(
                 padding: EdgeInsets.all(16),
-                child: Text('Player settings', style: TextStyle(color: Colors.white)),
+                child: Text(
+                  'Player settings',
+                  style: TextStyle(color: Colors.white),
+                ),
               ),
               ListTile(
                 leading: const Icon(Icons.speed_rounded, color: Colors.white),
-                title: const Text('Playback speed', style: TextStyle(color: Colors.white)),
-                trailing: Text('${_speed}x', style: const TextStyle(color: Colors.white70)),
+                title: const Text(
+                  'Playback speed',
+                  style: TextStyle(color: Colors.white),
+                ),
+                trailing: Text(
+                  '${_speed}x',
+                  style: const TextStyle(color: Colors.white70),
+                ),
                 onTap: () {
                   Navigator.pop(context);
                   unawaited(_pickSpeed());
                 },
               ),
               ListTile(
-                leading: Icon(_looping ? Icons.repeat_rounded : Icons.repeat_one_rounded, color: Colors.white),
-                title: Text(_looping ? 'Loop: on' : 'Loop: off', style: const TextStyle(color: Colors.white)),
+                leading: Icon(
+                  _looping ? Icons.repeat_rounded : Icons.repeat_one_rounded,
+                  color: Colors.white,
+                ),
+                title: Text(
+                  _looping ? 'Loop: on' : 'Loop: off',
+                  style: const TextStyle(color: Colors.white),
+                ),
                 onTap: () {
                   unawaited(_toggleLoop());
                   Navigator.pop(context);
                 },
               ),
               ListTile(
-                leading: Icon(_muted ? Icons.volume_off_rounded : Icons.volume_up_rounded, color: Colors.white),
-                title: Text(_muted ? 'Muted' : 'Sound on', style: const TextStyle(color: Colors.white)),
+                leading: Icon(
+                  _muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+                  color: Colors.white,
+                ),
+                title: Text(
+                  _muted ? 'Muted' : 'Sound on',
+                  style: const TextStyle(color: Colors.white),
+                ),
                 onTap: () {
                   unawaited(_toggleMute());
                   Navigator.pop(context);
                 },
               ),
               ListTile(
-                leading: const Icon(Icons.picture_in_picture_alt_rounded, color: Colors.white),
-                title: const Text('Picture in picture', style: TextStyle(color: Colors.white)),
+                leading: const Icon(
+                  Icons.picture_in_picture_alt_rounded,
+                  color: Colors.white,
+                ),
+                title: const Text(
+                  'Picture in picture',
+                  style: TextStyle(color: Colors.white),
+                ),
                 onTap: () {
                   Navigator.pop(context);
                   unawaited(_enterPip());
                 },
               ),
               ListTile(
-                leading: const Icon(Icons.open_in_new_rounded, color: Colors.white),
-                title: const Text('Open with', style: TextStyle(color: Colors.white)),
+                leading: const Icon(
+                  Icons.open_in_new_rounded,
+                  color: Colors.white,
+                ),
+                title: const Text(
+                  'Open with',
+                  style: TextStyle(color: Colors.white),
+                ),
                 onTap: () {
                   Navigator.pop(context);
                   unawaited(OpenFilex.open(_path!));
                 },
               ),
               ListTile(
-                leading: const Icon(Icons.info_outline_rounded, color: Colors.white),
-                title: const Text('Details', style: TextStyle(color: Colors.white)),
+                leading: const Icon(
+                  Icons.info_outline_rounded,
+                  color: Colors.white,
+                ),
+                title: const Text(
+                  'Details',
+                  style: TextStyle(color: Colors.white),
+                ),
                 onTap: () {
                   Navigator.pop(context);
                   widget.onRequestInfo();
@@ -385,11 +425,17 @@ class _MediaViewerTileState extends State<MediaViewerTile> {
           children: [
             const Padding(
               padding: EdgeInsets.all(16),
-              child: Text('Playback speed', style: TextStyle(color: Colors.white)),
+              child: Text(
+                'Playback speed',
+                style: TextStyle(color: Colors.white),
+              ),
             ),
             for (final value in [0.5, 1.0, 1.25, 1.5, 2.0])
               ListTile(
-                title: Text('${value}x', style: const TextStyle(color: Colors.white)),
+                title: Text(
+                  '${value}x',
+                  style: const TextStyle(color: Colors.white),
+                ),
                 trailing: _speed == value
                     ? const Icon(Icons.check_rounded, color: Colors.white)
                     : null,
@@ -416,15 +462,19 @@ class _MediaViewerTileState extends State<MediaViewerTile> {
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const Center(child: CircularProgressIndicator(color: Colors.white));
+      return const Center(
+        child: CircularProgressIndicator(color: Colors.white),
+      );
     }
     if (_error != null || _path == null) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(32),
-          child: Text(_error ?? 'Missing file',
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white70)),
+          child: Text(
+            _error ?? 'Missing file',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white70),
+          ),
         ),
       );
     }
@@ -436,8 +486,11 @@ class _MediaViewerTileState extends State<MediaViewerTile> {
           fit: StackFit.expand,
           children: [
             const Center(
-              child: Icon(Icons.graphic_eq_rounded,
-                  color: Colors.white38, size: 72),
+              child: Icon(
+                Icons.graphic_eq_rounded,
+                color: Colors.white38,
+                size: 72,
+              ),
             ),
             if (_controls) _topControls(),
           ],
@@ -463,8 +516,11 @@ class _MediaViewerTileState extends State<MediaViewerTile> {
             Image.file(File(thumb), fit: BoxFit.contain)
           else
             const Center(
-              child: Icon(Icons.play_circle_outline_rounded,
-                  color: Colors.white38, size: 64),
+              child: Icon(
+                Icons.play_circle_outline_rounded,
+                color: Colors.white38,
+                size: 64,
+              ),
             ),
           if (_controls) _topControls(),
         ],
@@ -488,8 +544,11 @@ class _MediaViewerTileState extends State<MediaViewerTile> {
               gaplessPlayback: true,
               filterQuality: FilterQuality.high,
               errorBuilder: (_, __, ___) => const Center(
-                child: Icon(Icons.broken_image_outlined,
-                    color: Colors.white38, size: 48),
+                child: Icon(
+                  Icons.broken_image_outlined,
+                  color: Colors.white38,
+                  size: 48,
+                ),
               ),
             ),
           ),
@@ -531,7 +590,10 @@ class _MediaViewerTileState extends State<MediaViewerTile> {
             if (_feedback != null)
               Center(
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 10,
+                  ),
                   decoration: BoxDecoration(
                     color: Colors.black.withValues(alpha: 0.7),
                     borderRadius: BorderRadius.circular(24),
@@ -539,7 +601,9 @@ class _MediaViewerTileState extends State<MediaViewerTile> {
                   child: Text(
                     _feedback!,
                     style: const TextStyle(
-                        color: Colors.white, fontWeight: FontWeight.w700),
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ),
@@ -597,8 +661,8 @@ class _MediaViewerTileState extends State<MediaViewerTile> {
     final duration = value.duration;
     final progress = duration.inMilliseconds > 0
         ? (value.position.inMilliseconds / duration.inMilliseconds)
-            .clamp(0.0, 1.0)
-            .toDouble()
+              .clamp(0.0, 1.0)
+              .toDouble()
         : 0.0;
     return Positioned(
       left: 0,
@@ -613,7 +677,12 @@ class _MediaViewerTileState extends State<MediaViewerTile> {
           ),
         ),
         child: Padding(
-          padding: EdgeInsets.fromLTRB(12, 20, 12, MediaQuery.of(context).padding.bottom + 8),
+          padding: EdgeInsets.fromLTRB(
+            12,
+            20,
+            12,
+            MediaQuery.of(context).padding.bottom + 8,
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -622,52 +691,71 @@ class _MediaViewerTileState extends State<MediaViewerTile> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                  _controlButton(Icons.replay_10_rounded, 'Back 10s',
-                      () => unawaited(_seek(const Duration(seconds: -10)))),
-                  _controlButton(
-                    value.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                    value.isPlaying ? 'Pause' : 'Play',
-                    () => unawaited(_togglePlay()),
-                  ),
-                  _controlButton(Icons.forward_10_rounded, 'Forward 10s',
-                      () => unawaited(_seek(const Duration(seconds: 10)))),
-                  _controlButton(
-                    _muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
-                    _muted ? 'Unmute' : 'Mute',
-                    _toggleMute,
-                  ),
-                  _controlButton(
-                    _looping ? Icons.repeat_rounded : Icons.repeat_one_rounded,
-                    'Loop',
-                    _toggleLoop,
-                  ),
-                  TextButton(
-                    onPressed: _pickSpeed,
-                    child: Text('${_speed}x',
-                        style: const TextStyle(color: Colors.white, fontSize: 12)),
-                  ),
-                  _controlButton(
-                    Icons.open_in_new_rounded,
-                    'Open with',
-                    () => unawaited(OpenFilex.open(_path!)),
-                  ),
-                  _controlButton(
-                    Icons.picture_in_picture_alt_rounded,
-                    'Picture in picture',
-                    _enterPip,
-                  ),
-                  _controlButton(
-                    Icons.more_vert_rounded,
-                    'Player settings',
-                    _showPlayerSettings,
-                  ),
+                    _controlButton(
+                      Icons.replay_10_rounded,
+                      'Back 10s',
+                      () => unawaited(_seek(const Duration(seconds: -10))),
+                    ),
+                    _controlButton(
+                      value.isPlaying
+                          ? Icons.pause_rounded
+                          : Icons.play_arrow_rounded,
+                      value.isPlaying ? 'Pause' : 'Play',
+                      () => unawaited(_togglePlay()),
+                    ),
+                    _controlButton(
+                      Icons.forward_10_rounded,
+                      'Forward 10s',
+                      () => unawaited(_seek(const Duration(seconds: 10))),
+                    ),
+                    _controlButton(
+                      _muted
+                          ? Icons.volume_off_rounded
+                          : Icons.volume_up_rounded,
+                      _muted ? 'Unmute' : 'Mute',
+                      _toggleMute,
+                    ),
+                    _controlButton(
+                      _looping
+                          ? Icons.repeat_rounded
+                          : Icons.repeat_one_rounded,
+                      'Loop',
+                      _toggleLoop,
+                    ),
+                    TextButton(
+                      onPressed: _pickSpeed,
+                      child: Text(
+                        '${_speed}x',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                    _controlButton(
+                      Icons.open_in_new_rounded,
+                      'Open with',
+                      () => unawaited(OpenFilex.open(_path!)),
+                    ),
+                    _controlButton(
+                      Icons.picture_in_picture_alt_rounded,
+                      'Picture in picture',
+                      _enterPip,
+                    ),
+                    _controlButton(
+                      Icons.more_vert_rounded,
+                      'Player settings',
+                      _showPlayerSettings,
+                    ),
                   ],
                 ),
               ),
               Row(
                 children: [
-                  Text(_clock(value.position),
-                      style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                  Text(
+                    _clock(value.position),
+                    style: const TextStyle(color: Colors.white70, fontSize: 11),
+                  ),
                   Expanded(
                     child: Slider(
                       value: progress,
@@ -679,8 +767,10 @@ class _MediaViewerTileState extends State<MediaViewerTile> {
                       },
                     ),
                   ),
-                  Text(_clock(duration),
-                      style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                  Text(
+                    _clock(duration),
+                    style: const TextStyle(color: Colors.white70, fontSize: 11),
+                  ),
                 ],
               ),
             ],

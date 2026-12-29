@@ -69,9 +69,9 @@ class _BrowserLibraryPageState extends State<BrowserLibraryPage>
     if (ok != true || !mounted) return;
     await context.read<BrowserStore>().clearHistory();
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Browsing history cleared')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Browsing history cleared')));
     }
   }
 
@@ -86,10 +86,12 @@ class _BrowserLibraryPageState extends State<BrowserLibraryPage>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final store = context.watch<BrowserStore>();
-    final bookmarks =
-        store.bookmarks.where((b) => _matches(b.label, b.url)).toList();
-    final history =
-        store.history.where((v) => _matches(v.label, v.url)).toList();
+    final bookmarks = store.bookmarks
+        .where((b) => _matches(b.label, b.url))
+        .toList();
+    final history = store.history
+        .where((v) => _matches(v.label, v.url))
+        .toList();
 
     return Scaffold(
       appBar: AppBar(
@@ -154,7 +156,7 @@ class _BrowserLibraryPageState extends State<BrowserLibraryPage>
                         : 'No bookmarks found',
                     message: store.bookmarks.isEmpty
                         ? 'Tap the bookmark button in the Browser tab to keep '
-                            'a page here.'
+                              'a page here.'
                         : 'Try another search.',
                   )
                 else
@@ -180,8 +182,9 @@ class _BrowserLibraryPageState extends State<BrowserLibraryPage>
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 12,
-                            color: theme.colorScheme.onSurface
-                                .withValues(alpha: 0.55),
+                            color: theme.colorScheme.onSurface.withValues(
+                              alpha: 0.55,
+                            ),
                           ),
                         ),
                         onTap: () => _open(bookmark.url),
@@ -220,8 +223,9 @@ class _BrowserLibraryPageState extends State<BrowserLibraryPage>
                       return ListTile(
                         leading: Icon(
                           Icons.history_rounded,
-                          color: theme.colorScheme.onSurface
-                              .withValues(alpha: 0.55),
+                          color: theme.colorScheme.onSurface.withValues(
+                            alpha: 0.55,
+                          ),
                         ),
                         title: Text(
                           visit.label,
@@ -234,16 +238,16 @@ class _BrowserLibraryPageState extends State<BrowserLibraryPage>
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 12,
-                            color: theme.colorScheme.onSurface
-                                .withValues(alpha: 0.55),
+                            color: theme.colorScheme.onSurface.withValues(
+                              alpha: 0.55,
+                            ),
                           ),
                         ),
                         onTap: () => _open(visit.url),
                         trailing: IconButton(
                           tooltip: 'Delete from history',
-                          onPressed: () => context
-                              .read<BrowserStore>()
-                              .removeVisit(visit),
+                          onPressed: () =>
+                              context.read<BrowserStore>().removeVisit(visit),
                           icon: const Icon(Icons.delete_outline_rounded),
                         ),
                       );
@@ -263,12 +267,12 @@ class _BrowserLibraryPageState extends State<BrowserLibraryPage>
     final now = DateTime.now();
     String two(int value) => value.toString().padLeft(2, '0');
     final time = '${two(date.hour)}:${two(date.minute)}';
-    final sameDay = date.year == now.year &&
-        date.month == now.month &&
-        date.day == now.day;
+    final sameDay =
+        date.year == now.year && date.month == now.month && date.day == now.day;
     if (sameDay) return 'Today $time';
     final yesterday = now.subtract(const Duration(days: 1));
-    final isYesterday = date.year == yesterday.year &&
+    final isYesterday =
+        date.year == yesterday.year &&
         date.month == yesterday.month &&
         date.day == yesterday.day;
     if (isYesterday) return 'Yesterday $time';

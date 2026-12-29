@@ -40,7 +40,12 @@ class EmptyState extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 20),
-            Text(title, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+            Text(
+              title,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
             const SizedBox(height: 8),
             Text(
               message,
@@ -58,7 +63,12 @@ class EmptyState extends StatelessWidget {
 }
 
 class MediaThumb extends StatelessWidget {
-  const MediaThumb({super.key, required this.item, this.radius = 14, this.showBadge = true});
+  const MediaThumb({
+    super.key,
+    required this.item,
+    this.radius = 14,
+    this.showBadge = true,
+  });
 
   final MediaItem item;
   final double radius;
@@ -74,8 +84,8 @@ class MediaThumb extends StatelessWidget {
     final source = (thumb != null && File(thumb).existsSync())
         ? thumb
         : item.kind == MediaKind.image
-            ? item.path
-            : null;
+        ? item.path
+        : null;
     Widget child;
     if (source != null && File(source).existsSync()) {
       child = Image.file(
@@ -113,7 +123,11 @@ class MediaThumb extends StatelessWidget {
                       const SizedBox(width: 4),
                       Text(
                         formatDuration(item.durationMs),
-                        style: const TextStyle(fontSize: 10, color: Colors.white, fontWeight: FontWeight.w600),
+                        style: const TextStyle(
+                          fontSize: 10,
+                          color: Colors.white,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ],
                   ],
@@ -132,21 +146,21 @@ class MediaThumb extends StatelessWidget {
   }
 
   Widget _placeholder(ThemeData theme) => Container(
-        color: theme.colorScheme.surfaceContainerHighest,
-        alignment: Alignment.center,
-        child: Icon(
-          _kindIcon(item.kind),
-          size: 34,
-          color: theme.colorScheme.onSurface.withValues(alpha: 0.3),
-        ),
-      );
+    color: theme.colorScheme.surfaceContainerHighest,
+    alignment: Alignment.center,
+    child: Icon(
+      _kindIcon(item.kind),
+      size: 34,
+      color: theme.colorScheme.onSurface.withValues(alpha: 0.3),
+    ),
+  );
 
   IconData _kindIcon(MediaKind kind) => switch (kind) {
-        MediaKind.video => Icons.play_arrow_rounded,
-        MediaKind.image => Icons.image_outlined,
-        MediaKind.gif => Icons.gif_box_outlined,
-        MediaKind.audio => Icons.music_note_rounded,
-      };
+    MediaKind.video => Icons.play_arrow_rounded,
+    MediaKind.image => Icons.image_outlined,
+    MediaKind.gif => Icons.gif_box_outlined,
+    MediaKind.audio => Icons.music_note_rounded,
+  };
 }
 
 class SectionTile extends StatelessWidget {
@@ -173,10 +187,19 @@ class SectionTile extends StatelessWidget {
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
       leading: SectionIcon(icon, color: color),
-      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+      title: Text(
+        title,
+        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+      ),
       subtitle: subtitle == null
           ? null
-          : Text(subtitle!, style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withValues(alpha: 0.55))),
+          : Text(
+              subtitle!,
+              style: TextStyle(
+                fontSize: 12,
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
+              ),
+            ),
       trailing: trailing,
       onTap: onTap,
     );
@@ -232,10 +255,19 @@ class SectionSwitch extends StatelessWidget {
     return SwitchListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
       secondary: SectionIcon(icon, color: color),
-      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+      title: Text(
+        title,
+        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+      ),
       subtitle: subtitle == null
           ? null
-          : Text(subtitle!, style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withValues(alpha: 0.55))),
+          : Text(
+              subtitle!,
+              style: TextStyle(
+                fontSize: 12,
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
+              ),
+            ),
       value: value,
       onChanged: onChanged,
     );
@@ -285,14 +317,21 @@ class ProgressPill extends StatelessWidget {
         ),
         if (label != null) ...[
           const SizedBox(height: 6),
-          Text(label!, style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withValues(alpha: 0.55))),
+          Text(
+            label!,
+            style: TextStyle(
+              fontSize: 11,
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
+            ),
+          ),
         ],
       ],
     );
   }
 }
 
-String fileExtensionLabel(String path) => p.extension(path).replaceFirst('.', '').toUpperCase();
+String fileExtensionLabel(String path) =>
+    p.extension(path).replaceFirst('.', '').toUpperCase();
 
 Future<String?> promptText(
   BuildContext context, {
@@ -312,7 +351,10 @@ Future<String?> promptText(
         onSubmitted: (value) => Navigator.pop(context, value.trim()),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
         FilledButton(
           onPressed: () => Navigator.pop(context, controller.text.trim()),
           child: const Text('Save'),

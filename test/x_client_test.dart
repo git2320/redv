@@ -46,17 +46,13 @@ void main() {
 
     test('treats different link forms of one post as the same', () {
       const x = 'https://x.com/NASA/status/2130037478379663637?s=20';
-      const twitter =
-          'https://twitter.com/i/web/status/2130037478379663637';
+      const twitter = 'https://twitter.com/i/web/status/2130037478379663637';
       const app = 'https://x.com/i/status/2130037478379663637';
       expect(XClient.postKey(x), 'x:2130037478379663637');
       expect(XClient.isSamePost(x, twitter), isTrue);
       expect(XClient.isSamePost(x, app), isTrue);
       expect(
-        XClient.isSamePost(
-          x,
-          'https://x.com/NASA/status/9999999999999999999',
-        ),
+        XClient.isSamePost(x, 'https://x.com/NASA/status/9999999999999999999'),
         isFalse,
       );
     });

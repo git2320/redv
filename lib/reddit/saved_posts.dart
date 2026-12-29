@@ -83,8 +83,7 @@ List<String> savedMediaUrls(Map<String, dynamic> data) {
   // posts expose media_metadata without the is_gallery flag, so multi-entry
   // metadata is treated the same way.
   final metadata = data['media_metadata'];
-  if (data['is_gallery'] == true ||
-      (metadata is Map && metadata.length > 1)) {
+  if (data['is_gallery'] == true || (metadata is Map && metadata.length > 1)) {
     if (metadata is Map) {
       for (final entry in metadata.values) {
         if (entry is! Map) continue;
@@ -96,10 +95,10 @@ List<String> savedMediaUrls(Map<String, dynamic> data) {
         final hasGifSize = sizes is Map && cleanUrl(sizes['gif']) != null;
         final hasMp4Size = sizes is Map && cleanUrl(sizes['mp4']) != null;
         final sourceUrl = sizes is Map ? cleanUrl(sizes['u']) : null;
-        final hasGifSource = sourceUrl != null && LinkParser.isGifFile(sourceUrl);
-        final hasVisualSource = sourceUrl != null &&
-            isVideoOrGifUrl(sourceUrl) &&
-            !hasGifSource;
+        final hasGifSource =
+            sourceUrl != null && LinkParser.isGifFile(sourceUrl);
+        final hasVisualSource =
+            sourceUrl != null && isVideoOrGifUrl(sourceUrl) && !hasGifSource;
         final isGalleryVideo = type == 'RedditVideo';
         final isGif =
             type == 'AnimatedImage' ||
@@ -116,8 +115,7 @@ List<String> savedMediaUrls(Map<String, dynamic> data) {
           if (isGalleryVideo) {
             final dash =
                 cleanUrl(entry['dashUrl']) ?? cleanUrl(entry['dash_url']);
-            final hls =
-                cleanUrl(entry['hlsUrl']) ?? cleanUrl(entry['hls_url']);
+            final hls = cleanUrl(entry['hlsUrl']) ?? cleanUrl(entry['hls_url']);
             if (dash != null) {
               entryAdded = addValue(dash);
             } else if (hls != null) {
@@ -125,8 +123,7 @@ List<String> savedMediaUrls(Map<String, dynamic> data) {
             } else if (sizes is Map) {
               // Some clients expose a direct MP4 or GIF on the metadata entry.
               entryAdded =
-                  addVisualMedia(sizes['mp4']) ||
-                  addVisualMedia(sizes['gif']);
+                  addVisualMedia(sizes['mp4']) || addVisualMedia(sizes['gif']);
               if (!entryAdded) {
                 final u = sizes['u'];
                 entryAdded = addVisualMedia(
@@ -142,8 +139,7 @@ List<String> savedMediaUrls(Map<String, dynamic> data) {
               if (!entryAdded && mime == 'image/gif') {
                 final id = entry['id']?.toString() ?? '';
                 if (id.isNotEmpty) {
-                  entryAdded =
-                      addVisualMedia('https://i.redd.it/$id.gif');
+                  entryAdded = addVisualMedia('https://i.redd.it/$id.gif');
                 }
               }
               if (!entryAdded) entryAdded = addVisualMedia(sizes['mp4']);
@@ -236,7 +232,8 @@ List<String> savedMediaUrls(Map<String, dynamic> data) {
   }
 
   final postHint = (data['post_hint']?.toString() ?? '').toLowerCase();
-  final metadataHasVideoEntry = metadata is Map &&
+  final metadataHasVideoEntry =
+      metadata is Map &&
       metadata.values.any(
         (entry) =>
             entry is Map &&
@@ -260,8 +257,7 @@ List<String> savedMediaUrls(Map<String, dynamic> data) {
     return hostedVisualPost || _hasExternalMediaHint(data, host);
   }
 
-  final hasExternalMedia =
-      externalDestinations.any(isExternalMediaDestination);
+  final hasExternalMedia = externalDestinations.any(isExternalMediaDestination);
 
   // Direct images are only used when this is not a video/GIF post and the
   // post is not pointing at an external media page.
@@ -280,12 +276,7 @@ List<String> savedMediaUrls(Map<String, dynamic> data) {
   if (urls.isEmpty && externalDestinations.isNotEmpty) {
     final fallbacks = _externalPreviewFallbacks(data, cleanUrl);
     for (final url in externalDestinations) {
-      final queued = _pageOrYtdlpLink(
-        data,
-        url,
-        hostedVisualPost,
-        fallbacks,
-      );
+      final queued = _pageOrYtdlpLink(data, url, hostedVisualPost, fallbacks);
       if (queued != null) addValue(queued);
     }
   }
@@ -294,9 +285,9 @@ List<String> savedMediaUrls(Map<String, dynamic> data) {
   // the post itself is a video, GIF or explicit link page, but still recover
   // an animated/original media URL hidden in the preview if present.
   if (urls.isEmpty) {
-    final hasExternalArticle = externalDestinations.any(
-      (url) => !LinkParser.isRedditHost(url),
-    ) && !hasExternalMedia;
+    final hasExternalArticle =
+        externalDestinations.any((url) => !LinkParser.isRedditHost(url)) &&
+        !hasExternalMedia;
     final allowStillPreview =
         !hostedVisualPost && postHint != 'link' && !hasExternalArticle;
     final preview = data['preview'];
@@ -309,8 +300,9 @@ List<String> savedMediaUrls(Map<String, dynamic> data) {
             final source = first['source'];
             if (source is Map) {
               final raw = cleanUrl(source['url']);
-              final original =
-                  raw == null ? null : _redditOriginalFromPreview(raw);
+              final original = raw == null
+                  ? null
+                  : _redditOriginalFromPreview(raw);
               if (original != null) {
                 addVisualMedia(original);
               } else if (allowStillPreview) {
@@ -322,8 +314,9 @@ List<String> savedMediaUrls(Map<String, dynamic> data) {
                   in (first['resolutions'] as List).reversed) {
                 if (resolution is Map) {
                   final raw = cleanUrl(resolution['url']);
-                  final original =
-                      raw == null ? null : _redditOriginalFromPreview(raw);
+                  final original = raw == null
+                      ? null
+                      : _redditOriginalFromPreview(raw);
                   if (original != null) {
                     if (addVisualMedia(original)) break;
                   } else if (allowStillPreview && addImage(raw)) {
@@ -381,8 +374,7 @@ String? _pageOrYtdlpLink(
   }
   if (_isXHost(host) || _isPinterestHost(host)) return url;
 
-  final isMediaPage =
-      hostedVisualPost || _hasExternalMediaHint(data, host);
+  final isMediaPage = hostedVisualPost || _hasExternalMediaHint(data, host);
   if (!isMediaPage) return null;
   return YtdlpLink(pageUrl: url, fallbacks: fallbacks).encode();
 }
@@ -520,7 +512,8 @@ bool _hasExternalMediaHint(Map<String, dynamic> data, String host) {
     final images = preview['images'];
     if (images is List && images.isNotEmpty && images.first is Map) {
       final variants = (images.first as Map)['variants'];
-      if (variants is Map && (variants['mp4'] != null || variants['gif'] != null)) {
+      if (variants is Map &&
+          (variants['mp4'] != null || variants['gif'] != null)) {
         return true;
       }
     }
@@ -536,7 +529,9 @@ String? _redditOriginalFromPreview(String url) {
   final host = uri.host.toLowerCase();
   if (host != 'preview.redd.it') return null;
   final path = uri.path.toLowerCase();
-  if (path.endsWith('.gif') || path.endsWith('.mp4') || path.endsWith('.webm')) {
+  if (path.endsWith('.gif') ||
+      path.endsWith('.mp4') ||
+      path.endsWith('.webm')) {
     return 'https://i.redd.it${uri.path}';
   }
   return null;

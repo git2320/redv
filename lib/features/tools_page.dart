@@ -29,17 +29,32 @@ class ToolsPage extends StatelessWidget {
               padding: const EdgeInsets.all(18),
               child: Row(
                 children: [
-                  const Icon(Icons.auto_fix_high_rounded, color: Colors.white, size: 30),
+                  const Icon(
+                    Icons.auto_fix_high_rounded,
+                    color: Colors.white,
+                    size: 30,
+                  ),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(l.t('tools_title'),
-                            style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700)),
+                        Text(
+                          l.t('tools_title'),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                         const SizedBox(height: 4),
-                        Text(l.t('tools_sub'),
-                            style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                        Text(
+                          l.t('tools_sub'),
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 12,
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -100,7 +115,19 @@ class _ToolCard extends StatelessWidget {
   Future<void> _start(BuildContext context) async {
     final picked = await FilePicker.pickFiles(
       type: FileType.custom,
-      allowedExtensions: ['mp4', 'mov', 'mkv', 'webm', 'gif', 'mp3', 'm4a', 'aac', 'wav', 'jpg', 'png'],
+      allowedExtensions: [
+        'mp4',
+        'mov',
+        'mkv',
+        'webm',
+        'gif',
+        'mp3',
+        'm4a',
+        'aac',
+        'wav',
+        'jpg',
+        'png',
+      ],
     );
     final path = picked.isEmpty ? null : picked.first.path;
     if (path == null || !context.mounted) return;
@@ -148,7 +175,13 @@ class _ToolCard extends StatelessWidget {
       ),
     );
 
-    final result = await tools.run(op, path, startMs: start, endMs: end, crf: crf);
+    final result = await tools.run(
+      op,
+      path,
+      startMs: start,
+      endMs: end,
+      crf: crf,
+    );
     if (!context.mounted) return;
     Navigator.of(context).pop();
 
@@ -157,13 +190,15 @@ class _ToolCard extends StatelessWidget {
       return;
     }
     final file = File(result.path!);
-    await store.add(MediaItem(
-      path: file.path,
-      title: '${title} · ${DateTime.now().millisecondsSinceEpoch % 100000}',
-      kind: op == ToolOp.mp3 ? MediaKind.audio : MediaKind.video,
-      sizeBytes: await file.length(),
-      createdAt: DateTime.now().millisecondsSinceEpoch,
-    ));
+    await store.add(
+      MediaItem(
+        path: file.path,
+        title: '${title} · ${DateTime.now().millisecondsSinceEpoch % 100000}',
+        kind: op == ToolOp.mp3 ? MediaKind.audio : MediaKind.video,
+        sizeBytes: await file.length(),
+        createdAt: DateTime.now().millisecondsSinceEpoch,
+      ),
+    );
     if (!context.mounted) return;
     showSnack(context, 'Saved to your library');
   }
@@ -192,7 +227,10 @@ class _ToolCard extends StatelessWidget {
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
             onPressed: () {
               final s = (double.tryParse(start.text) ?? 0) * 1000;
@@ -225,12 +263,21 @@ class _ToolCard extends StatelessWidget {
                 divisions: 12,
                 onChanged: (value) => setState(() => crf = value),
               ),
-              const Text('Lower CRF keeps more detail.', style: TextStyle(fontSize: 11)),
+              const Text(
+                'Lower CRF keeps more detail.',
+                style: TextStyle(fontSize: 11),
+              ),
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(context, crf.round()), child: const Text('Start')),
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, crf.round()),
+              child: const Text('Start'),
+            ),
           ],
         ),
       ),
@@ -247,12 +294,17 @@ class _ToolCard extends StatelessWidget {
           width: 44,
           height: 44,
           decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.12),
+            color: Theme.of(
+              context,
+            ).colorScheme.primary.withValues(alpha: 0.12),
             borderRadius: BorderRadius.circular(12),
           ),
           child: Icon(icon, color: Theme.of(context).colorScheme.primary),
         ),
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+        title: Text(
+          title,
+          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+        ),
         subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
         trailing: const Icon(Icons.chevron_right_rounded),
         onTap: () => _start(context),

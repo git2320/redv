@@ -310,7 +310,8 @@ class _XSyncPageState extends State<XSyncPage> {
             var allKnown = post.media.isNotEmpty;
             final mediaSaved = <String, bool>{};
             for (final media in post.media) {
-              final saved = downloads.knowsMedia(media.url) ||
+              final saved =
+                  downloads.knowsMedia(media.url) ||
                   history.hasMediaUrl(media.url);
               mediaSaved[media.url] = saved;
               if (!saved) allKnown = false;

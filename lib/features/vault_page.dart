@@ -79,7 +79,9 @@ class _VaultPageState extends State<VaultPage> {
               SectionTile(
                 icon: Icons.visibility_off_outlined,
                 title: 'Decoy PIN',
-                subtitle: vault.hasDecoyPin ? 'Set' : 'A second PIN that opens an empty Vault',
+                subtitle: vault.hasDecoyPin
+                    ? 'Set'
+                    : 'A second PIN that opens an empty Vault',
                 onTap: () async {
                   if (vault.hasDecoyPin) {
                     await vault.clearPin(decoy: true);
@@ -148,7 +150,10 @@ class _VaultPageState extends State<VaultPage> {
           decoration: const InputDecoration(hintText: '4–8 digits'),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
             onPressed: () {
               final pin = controller.text.trim();
@@ -180,8 +185,8 @@ class _VaultPageState extends State<VaultPage> {
           onCancel: _firstPin.isEmpty
               ? null
               : () => setState(() {
-                    _firstPin = '';
-                  }),
+                  _firstPin = '';
+                }),
         ),
       );
     }
@@ -195,8 +200,11 @@ class _VaultPageState extends State<VaultPage> {
           onSubmit: _unlock,
           biometric: vault.biometricEnabled,
           onBiometric: () async {
-            final ok = await context.read<VaultService>().unlockWithBiometrics();
-            if (!ok && context.mounted) showSnack(context, 'Biometric unlock failed');
+            final ok = await context
+                .read<VaultService>()
+                .unlockWithBiometrics();
+            if (!ok && context.mounted)
+              showSnack(context, 'Biometric unlock failed');
           },
         ),
       );
@@ -235,7 +243,9 @@ class _VaultPageState extends State<VaultPage> {
             )
           : LayoutBuilder(
               builder: (context, constraints) {
-                final columns = constraints.maxWidth > 900 ? 6 : (constraints.maxWidth > 640 ? 4 : 2);
+                final columns = constraints.maxWidth > 900
+                    ? 6
+                    : (constraints.maxWidth > 640 ? 4 : 2);
                 return GridView.builder(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -261,12 +271,23 @@ class _VaultPageState extends State<VaultPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(child: MediaThumb(item: item, showBadge: false)),
+                          Expanded(
+                            child: MediaThumb(item: item, showBadge: false),
+                          ),
                           const SizedBox(height: 6),
-                          Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                          Text('${item.kind.label} · ${_size(item.sizeBytes)}',
-                              style: const TextStyle(fontSize: 10)),
+                          Text(
+                            item.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          Text(
+                            '${item.kind.label} · ${_size(item.sizeBytes)}',
+                            style: const TextStyle(fontSize: 10),
+                          ),
                         ],
                       ),
                     );
@@ -306,7 +327,10 @@ class _VaultPageState extends State<VaultPage> {
     final settings = context.read<Settings>();
     if (action == 'out') {
       try {
-        final freed = await context.read<VaultService>().decryptFromVault(item, settings.downloadDir);
+        final freed = await context.read<VaultService>().decryptFromVault(
+          item,
+          settings.downloadDir,
+        );
         await store.update(freed);
         if (mounted) showSnack(context, 'Removed from Vault');
       } catch (e) {
@@ -378,15 +402,27 @@ class _PinScreenState extends State<_PinScreen> {
                 color: AppTheme.vault.withValues(alpha: 0.14),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.lock_rounded, color: AppTheme.vault, size: 32),
+              child: const Icon(
+                Icons.lock_rounded,
+                color: AppTheme.vault,
+                size: 32,
+              ),
             ),
             const SizedBox(height: 20),
-            Text(widget.title, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+            Text(
+              widget.title,
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
             const SizedBox(height: 8),
             Text(
               widget.subtitle,
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13, color: theme.colorScheme.onSurface.withValues(alpha: 0.6)),
+              style: TextStyle(
+                fontSize: 13,
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+              ),
             ),
             const SizedBox(height: 28),
             Row(
@@ -399,14 +435,19 @@ class _PinScreenState extends State<_PinScreen> {
                   height: 13,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: filled ? theme.colorScheme.primary : theme.colorScheme.onSurface.withValues(alpha: 0.15),
+                    color: filled
+                        ? theme.colorScheme.primary
+                        : theme.colorScheme.onSurface.withValues(alpha: 0.15),
                   ),
                 );
               }),
             ),
             const SizedBox(height: 12),
             if (_shake != null)
-              Text(_shake!, style: TextStyle(fontSize: 11, color: theme.colorScheme.error)),
+              Text(
+                _shake!,
+                style: TextStyle(fontSize: 11, color: theme.colorScheme.error),
+              ),
             const Spacer(),
             _keypad(),
             const SizedBox(height: 12),
@@ -422,12 +463,17 @@ class _PinScreenState extends State<_PinScreen> {
                 const SizedBox(width: 12),
                 FilledButton(
                   onPressed: _submit,
-                  style: FilledButton.styleFrom(minimumSize: const Size(140, 48)),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(140, 48),
+                  ),
                   child: const Text('Unlock'),
                 ),
                 if (widget.onCancel != null) ...[
                   const SizedBox(width: 8),
-                  TextButton(onPressed: widget.onCancel, child: const Text('Back')),
+                  TextButton(
+                    onPressed: widget.onCancel,
+                    child: const Text('Back'),
+                  ),
                 ],
               ],
             ),
@@ -450,8 +496,14 @@ class _PinScreenState extends State<_PinScreen> {
           child: Center(
             child: icon != null
                 ? Icon(icon)
-                : Text(label,
-                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface)),
+                : Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.w600,
+                      color: theme.colorScheme.onSurface,
+                    ),
+                  ),
           ),
         ),
       );
@@ -466,7 +518,9 @@ class _PinScreenState extends State<_PinScreen> {
         ])
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
-            children: [for (final digit in row) key(digit, onTap: () => _add(digit))],
+            children: [
+              for (final digit in row) key(digit, onTap: () => _add(digit)),
+            ],
           ),
         Row(
           mainAxisAlignment: MainAxisAlignment.center,

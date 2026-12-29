@@ -22,7 +22,9 @@ MediaItem _item({
 void main() {
   test('classifies Reddit posts and CDN files', () {
     expect(
-      mediaSourceOf(_item(sourceUrl: 'https://www.reddit.com/r/aww/comments/1/x/')),
+      mediaSourceOf(
+        _item(sourceUrl: 'https://www.reddit.com/r/aww/comments/1/x/'),
+      ),
       MediaSource.reddit,
     );
     expect(
@@ -78,15 +80,24 @@ void main() {
 
   test('video tab only includes video downloads', () {
     expect(
-      matchesLibraryTab(_item(kind: MediaKind.video, sourceUrl: 'https://x.com/a/status/1'), 'video'),
+      matchesLibraryTab(
+        _item(kind: MediaKind.video, sourceUrl: 'https://x.com/a/status/1'),
+        'video',
+      ),
       isTrue,
     );
     expect(
-      matchesLibraryTab(_item(kind: MediaKind.image, sourceUrl: 'https://x.com/a/status/1'), 'video'),
+      matchesLibraryTab(
+        _item(kind: MediaKind.image, sourceUrl: 'https://x.com/a/status/1'),
+        'video',
+      ),
       isFalse,
     );
     expect(
-      matchesLibraryTab(_item(kind: MediaKind.image, sourceUrl: 'https://x.com/a/status/1'), 'x'),
+      matchesLibraryTab(
+        _item(kind: MediaKind.image, sourceUrl: 'https://x.com/a/status/1'),
+        'x',
+      ),
       isTrue,
     );
   });
@@ -94,7 +105,10 @@ void main() {
   test('source tabs include both images and videos from that source', () {
     expect(
       matchesLibraryTab(
-        _item(kind: MediaKind.image, mediaUrl: 'https://i.pinimg.com/736x/a.jpg'),
+        _item(
+          kind: MediaKind.image,
+          mediaUrl: 'https://i.pinimg.com/736x/a.jpg',
+        ),
         'pinterest',
       ),
       isTrue,

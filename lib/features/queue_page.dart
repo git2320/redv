@@ -83,7 +83,10 @@ class _QueueTile extends StatelessWidget {
                     item.title.isEmpty ? item.url : item.title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   const SizedBox(height: 3),
                   Text(
@@ -97,10 +100,14 @@ class _QueueTile extends StatelessWidget {
                           : theme.colorScheme.onSurface.withValues(alpha: 0.5),
                     ),
                   ),
-                  if (item.status == QueueStatus.downloading || item.status == QueueStatus.processing)
+                  if (item.status == QueueStatus.downloading ||
+                      item.status == QueueStatus.processing)
                     Padding(
                       padding: const EdgeInsets.only(top: 8, right: 12),
-                      child: ProgressPill(progress: item.progress, label: '${(item.progress * 100).round()}%'),
+                      child: ProgressPill(
+                        progress: item.progress,
+                        label: '${(item.progress * 100).round()}%',
+                      ),
                     ),
                 ],
               ),
@@ -111,7 +118,8 @@ class _QueueTile extends StatelessWidget {
                 onPressed: () => downloads.cancel(item),
                 icon: const Icon(Icons.close_rounded),
               )
-            else if (item.status == QueueStatus.failed || item.status == QueueStatus.canceled)
+            else if (item.status == QueueStatus.failed ||
+                item.status == QueueStatus.canceled)
               IconButton(
                 tooltip: 'Retry',
                 onPressed: () => downloads.retry(item),
@@ -131,13 +139,41 @@ class _QueueTile extends StatelessWidget {
 
   (IconData, Color, String) _status(ThemeData theme) {
     return switch (item.status) {
-      QueueStatus.queued => (Icons.schedule_rounded, theme.colorScheme.primary, 'Queued'),
-      QueueStatus.resolving => (Icons.travel_explore_rounded, theme.colorScheme.primary, 'Resolving link'),
-      QueueStatus.downloading => (Icons.downloading_rounded, theme.colorScheme.primary, 'Downloading'),
-      QueueStatus.processing => (Icons.movie_filter_outlined, theme.colorScheme.tertiary, 'Processing'),
-      QueueStatus.done => (Icons.check_circle_outline_rounded, Colors.green, 'Saved to library'),
-      QueueStatus.failed => (Icons.error_outline_rounded, theme.colorScheme.error, 'Failed'),
-      QueueStatus.canceled => (Icons.block_rounded, theme.colorScheme.onSurfaceVariant, 'Canceled'),
+      QueueStatus.queued => (
+        Icons.schedule_rounded,
+        theme.colorScheme.primary,
+        'Queued',
+      ),
+      QueueStatus.resolving => (
+        Icons.travel_explore_rounded,
+        theme.colorScheme.primary,
+        'Resolving link',
+      ),
+      QueueStatus.downloading => (
+        Icons.downloading_rounded,
+        theme.colorScheme.primary,
+        'Downloading',
+      ),
+      QueueStatus.processing => (
+        Icons.movie_filter_outlined,
+        theme.colorScheme.tertiary,
+        'Processing',
+      ),
+      QueueStatus.done => (
+        Icons.check_circle_outline_rounded,
+        Colors.green,
+        'Saved to library',
+      ),
+      QueueStatus.failed => (
+        Icons.error_outline_rounded,
+        theme.colorScheme.error,
+        'Failed',
+      ),
+      QueueStatus.canceled => (
+        Icons.block_rounded,
+        theme.colorScheme.onSurfaceVariant,
+        'Canceled',
+      ),
     };
   }
 }

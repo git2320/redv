@@ -229,7 +229,9 @@ class YtdlpService {
       for (final cookie in cookies) {
         final host = cookie.domain.isNotEmpty
             ? cookie.domain
-            : (uri.host.startsWith('www.') ? '.${uri.host.substring(4)}' : uri.host);
+            : (uri.host.startsWith('www.')
+                  ? '.${uri.host.substring(4)}'
+                  : uri.host);
         final path = cookie.path.isEmpty ? '/' : cookie.path;
         buffer.writeln(
           [

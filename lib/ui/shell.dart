@@ -86,8 +86,8 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       count == 0
           ? 'Already in your library or queue.'
           : count == 1
-              ? 'Added to queue'
-              : '$count links added to queue',
+          ? 'Added to queue'
+          : '$count links added to queue',
     );
   }
 
