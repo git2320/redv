@@ -1,0 +1,1 @@
+Download history and queue filters, automatic retry with clearer errors, saved Reddit sync unavailable counts, accessibility improvements and complete translations.

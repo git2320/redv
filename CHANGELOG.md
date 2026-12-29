@@ -1,5 +1,40 @@
 # Changelog
 
+## 1.14.0
+
+### Queue and downloads
+
+- Added persistent **Download history** with done, failed, canceled and
+  unavailable entries, plus retry, remove and clear-all controls.
+- Queue now has **All / Active / Finished** filters so finished items can be
+  hidden while managing active downloads.
+- Temporary network failures retry automatically with exponential backoff and
+  `Retry-After` support; after the retry limit, failed items remain available
+  for manual retry.
+- Download errors now explain common problems in plain language instead of
+  showing raw `yt-dlp` output.
+
+### Saved Reddit sync
+
+- Saved-post sync reports now include **unavailable** posts (removed or deleted
+  posts and galleries with no downloadable media), separate from skipped posts.
+  The unavailable count is saved with background sync status.
+
+### Accessibility and translations
+
+- Raised the smallest text sizes, kept touch targets at least 48×48, and added
+  screen-reader labels for Library and Vault items plus missing tooltips.
+- Completed app translations for **Hindi, Bengali, Gujarati, Kannada, Marathi,
+  Tamil and Telugu**, with tests ensuring every supported language covers all
+  strings.
+
+### Maintenance
+
+- Updated Android Gradle Plugin, Kotlin, Gradle wrapper, Flutter lints and
+  bundled pub dependencies.
+- CI now uploads signed per-ABI APK artifacts for every build, so test builds
+  can be installed before a release is tagged.
+
 ## 1.13.5
 
 ### Reddit saved posts
