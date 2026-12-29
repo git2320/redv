@@ -89,7 +89,7 @@ Future<void> runSavedSync() async {
       stopWhenNoNew: true,
       backfillPages: 1,
     );
-    await downloads.pump();
+    await downloads.pump(scheduleRetries: false);
     await settings.recordBackgroundSync(
       result: BackgroundSyncResult.success,
       scanned: report.scanned,

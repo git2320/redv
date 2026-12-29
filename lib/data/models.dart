@@ -219,6 +219,8 @@ class QueueItem {
     required this.createdAt,
     this.kind,
     this.usedFallback = false,
+    this.attempts = 0,
+    this.nextRetryAt,
   });
 
   final int? id;
@@ -232,6 +234,12 @@ class QueueItem {
 
   /// True when a yt-dlp link was rescued by its Reddit-hosted preview.
   final bool usedFallback;
+
+  /// Number of automatic retry attempts already scheduled for this item.
+  final int attempts;
+
+  /// When queued automatic retry should run next, in milliseconds.
+  final int? nextRetryAt;
 
   bool get isActive =>
       status == QueueStatus.queued ||
@@ -250,6 +258,9 @@ class QueueItem {
     int? createdAt,
     String? kind,
     bool? usedFallback,
+    int? attempts,
+    int? nextRetryAt,
+    bool clearNextRetryAt = false,
   }) => QueueItem(
     id: id ?? this.id,
     url: url ?? this.url,
@@ -260,7 +271,18 @@ class QueueItem {
     createdAt: createdAt ?? this.createdAt,
     kind: kind ?? this.kind,
     usedFallback: usedFallback ?? this.usedFallback,
+    attempts: attempts ?? this.attempts,
+    nextRetryAt: clearNextRetryAt ? null : (nextRetryAt ?? this.nextRetryAt),
   );
+
+  /// True while queued for a delayed automatic retry at [nowMs].
+  bool isWaitingRetryAt(int nowMs) =>
+      status == QueueStatus.queued &&
+      nextRetryAt != null &&
+      nextRetryAt! > nowMs;
+
+  bool get isWaitingRetry =>
+      isWaitingRetryAt(DateTime.now().millisecondsSinceEpoch);
 
   Map<String, Object?> toMap() => {
     'id': id,
@@ -272,6 +294,8 @@ class QueueItem {
     'created': createdAt,
     'kind': kind,
     'usedFallback': usedFallback ? 1 : 0,
+    'attempts': attempts,
+    'nextRetryAt': nextRetryAt,
   };
 
   static QueueItem fromMap(Map<String, Object?> map) => QueueItem(
@@ -284,5 +308,7 @@ class QueueItem {
     createdAt: (map['created'] as int?) ?? 0,
     kind: map['kind'] as String?,
     usedFallback: (map['usedFallback'] as int?) == 1,
+    attempts: (map['attempts'] as int?) ?? 0,
+    nextRetryAt: map['nextRetryAt'] as int?,
   );
 }

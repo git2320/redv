@@ -36,12 +36,15 @@ void main() {
 
     final settings = (await tester.runAsync(() => loadTestSettings(tempDir)))!;
     final store = FakeMediaStore(const []);
-    final queue = FakeQueueStore(const [
+    final queue = FakeQueueStore([
       QueueItem(
         id: 1,
         url: 'https://example.com/active',
         title: 'Active clip',
         status: QueueStatus.queued,
+        error: 'Connection reset by peer',
+        attempts: 1,
+        nextRetryAt: DateTime.now().millisecondsSinceEpoch + 60000,
         createdAt: 1,
       ),
       QueueItem(
@@ -100,6 +103,10 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Saved via Reddit preview'), findsOneWidget);
+    expect(
+      find.text('Retrying automatically (1/4) — Connection reset by peer'),
+      findsOneWidget,
+    );
 
     await tester.tap(find.byTooltip('Retry all failed'));
     await tester.pump();
