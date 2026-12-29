@@ -40,6 +40,7 @@ class SavedAutoSync extends ChangeNotifier with WidgetsBindingObserver {
   int _lastScanned = 0;
   int _lastQueued = 0;
   int _lastSkipped = 0;
+  int _lastUnavailable = 0;
   String? _lastError;
 
   bool get checking => _running;
@@ -47,6 +48,7 @@ class SavedAutoSync extends ChangeNotifier with WidgetsBindingObserver {
   int get lastScanned => _lastScanned;
   int get lastQueued => _lastQueued;
   int get lastSkipped => _lastSkipped;
+  int get lastUnavailable => _lastUnavailable;
   String? get lastError => _lastError;
 
   void start() {
@@ -128,6 +130,7 @@ class SavedAutoSync extends ChangeNotifier with WidgetsBindingObserver {
       _lastScanned = report.scanned;
       _lastQueued = report.queued;
       _lastSkipped = report.skipped;
+      _lastUnavailable = report.unavailable;
     } catch (e) {
       AppLogger.log('saved_auto', e.toString());
       _lastCheck = DateTime.now();
