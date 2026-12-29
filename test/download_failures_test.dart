@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:redv/browser/ytdlp_service.dart';
 import 'package:redv/reddit/reddit_client.dart';
 import 'package:redv/services/download_service.dart';
 
@@ -74,5 +75,38 @@ void main() {
       DownloadService.failureMessageFor(StateError('Queue is busy')),
       'Queue is busy',
     );
+  });
+
+  test('raw yt-dlp errors become clear actions without the prefix', () {
+    final notFound = DownloadService.failureMessageFor(
+      RedditException('yt-dlp: ERROR: HTTP Error 404: Not Found'),
+    );
+    expect(notFound, isNot(contains('yt-dlp')));
+    expect(notFound, contains('no longer available'));
+
+    final signIn = DownloadService.failureMessageFor(
+      YtdlpException('ERROR: Sign in to confirm your age. Use --cookies'),
+    );
+    expect(signIn, isNot(contains('ERROR:')));
+    expect(signIn, contains('sign in'));
+
+    final rateLimit = DownloadService.failureMessageFor(
+      YtdlpException('ERROR: HTTP Error 429: Too Many Requests'),
+    );
+    expect(rateLimit, contains('rate-limiting'));
+
+    final unsupported = DownloadService.failureMessageFor(
+      RedditException('yt-dlp: ERROR: Unsupported URL: https://example.com'),
+    );
+    expect(unsupported, isNot(contains('yt-dlp')));
+    expect(unsupported, contains('could not find a downloadable video'));
+
+    final fallback = DownloadService.failureMessageFor(
+      const MediaUnavailableException(
+        'This video is gone from its source page and Reddit has no preview.',
+      ),
+    );
+    expect(fallback, isNot(contains('yt-dlp')));
+    expect(fallback, contains('gone from its source page'));
   });
 }

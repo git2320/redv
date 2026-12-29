@@ -805,13 +805,97 @@ class DownloadService extends ChangeNotifier {
     return false;
   }
 
+  static bool _looksLikeExtractorError(String message) {
+    final lower = message.toLowerCase();
+    return lower.contains('yt-dlp') ||
+        lower.startsWith('error:') ||
+        lower.contains('http error ') ||
+        lower.contains('unable to extract') ||
+        lower.contains('unsupported url') ||
+        lower.contains('requested format is not available') ||
+        lower.contains('[debug]');
+  }
+
+  /// Turns technical yt-dlp output into a short action the user can take.
+  static String _friendlyExtractorMessage(String message) {
+    final cleaned = message
+        .replaceFirst(RegExp(r'^\s*yt-dlp:\s*', caseSensitive: false), '')
+        .replaceFirst(RegExp(r'^\s*ERROR:\s*', caseSensitive: false), '')
+        .trim();
+    final lower = cleaned.toLowerCase();
+    bool has(Pattern pattern) => RegExp(pattern).hasMatch(lower);
+
+    if (has(r'http error 401|http error 403') ||
+        has(r'sign in|login required|authentication|cookies')) {
+      return 'This site needs you to sign in. Open the page in Browser, '
+          'sign in, then retry.';
+    }
+    if (has(r'private video|this video is private|is private')) {
+      return 'This video is private. Sign in with an account that can view it, '
+          'then retry.';
+    }
+    if (has(r'not available in your country|geo.?restrict|region.?lock')) {
+      return 'This video is not available in your region.';
+    }
+    if (has(
+      r'http error 404|http error 410|not found|video unavailable|'
+      r'has been removed|has been deleted|does not exist',
+    )) {
+      return 'This video is no longer available at that link.';
+    }
+    if (has(r'http error 429|rate.?limit|too many requests')) {
+      return 'The site is rate-limiting downloads. '
+          'Wait a few minutes and try again.';
+    }
+    if (has(
+      r'http error 5\d\d|service unavailable|bad gateway|'
+      r'temporarily unavailable',
+    )) {
+      return 'The site is having trouble right now. Try again later.';
+    }
+    if (has(r'timed out|timeout')) {
+      return 'The site did not respond in time. '
+          'Check your connection and try again.';
+    }
+    if (has(
+      r'failed host lookup|name or service not known|'
+      r'network is unreachable|connection refused|urlopen error',
+    )) {
+      return 'Could not reach the site. '
+          'Check your internet connection and try again.';
+    }
+    if (has(r'drm|protected content')) {
+      return 'This video is protected and cannot be downloaded.';
+    }
+    if (has(r'requested format is not available|format is not available')) {
+      return 'That quality is no longer available. '
+          'Pick another quality in Browser and try again.';
+    }
+    if (has(r'unsupported url|no video formats|no downloadable|no media')) {
+      return 'redv could not find a downloadable video on that page. '
+          'Check that the page has a video and try again.';
+    }
+    return 'The site could not be downloaded. '
+        'Open the page in Browser and try again.';
+  }
+
   /// User-facing explanation for a failed download.
   static String failureMessageFor(Object error) {
-    if (error is MediaUnavailableException) return error.message;
-    if (error is RedditException) return error.message;
+    if (error is MediaUnavailableException) {
+      return _looksLikeExtractorError(error.message)
+          ? _friendlyExtractorMessage(error.message)
+          : error.message;
+    }
+    if (error is RedditException) {
+      return _looksLikeExtractorError(error.message)
+          ? _friendlyExtractorMessage(error.message)
+          : error.message;
+    }
     if (error is XException) return error.message;
     if (error is PinterestException) return error.message;
-    if (error is YtdlpException) return error.message;
+    if (error is YtdlpException) {
+      return _friendlyExtractorMessage(error.message);
+    }
     if (error is DioException) {
       if (CancelToken.isCancel(error)) return 'Canceled';
       final status = error.response?.statusCode;
@@ -1001,10 +1085,13 @@ class DownloadService extends ChangeNotifier {
       }
     }
     if (failure is YtdlpException) {
+      AppLogger.log(
+        'download',
+        'yt-dlp failed for ${link.pageUrl}: ${failure.message}',
+      );
       if (link.fallbacks.isEmpty && _looksPermanentlyGone(failure.message)) {
-        throw MediaUnavailableException(
-          'This video is gone from its source page and Reddit has no preview. '
-          '(yt-dlp: ${failure.message})',
+        throw const MediaUnavailableException(
+          'This video is gone from its source page and Reddit has no preview.',
         );
       }
       throw RedditException('yt-dlp: ${failure.message}');
