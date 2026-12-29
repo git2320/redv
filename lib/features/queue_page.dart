@@ -1,21 +1,35 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../app.dart';
 import '../core/l10n.dart';
 import '../data/models.dart';
 import '../data/queue_store.dart';
 import '../services/download_service.dart';
 import '../ui/add_link_sheet.dart';
 import '../ui/common.dart';
+import 'download_history_page.dart';
 
-class QueuePage extends StatelessWidget {
+class QueuePage extends StatefulWidget {
   const QueuePage({super.key});
+
+  @override
+  State<QueuePage> createState() => _QueuePageState();
+}
+
+class _QueuePageState extends State<QueuePage> {
+  String _filter = 'all';
 
   @override
   Widget build(BuildContext context) {
     final l = L10n.of(context);
     final queue = context.watch<QueueStore>();
-    final items = queue.items.reversed.toList();
+    final allItems = queue.items.reversed.toList(growable: false);
+    final items = switch (_filter) {
+      'active' => allItems.where((item) => item.isActive).toList(),
+      'finished' => allItems.where((item) => !item.isActive).toList(),
+      _ => allItems,
+    };
     final failedCount = queue.items
         .where((item) => item.status == QueueStatus.failed)
         .length;
@@ -24,6 +38,11 @@ class QueuePage extends StatelessWidget {
       appBar: AppBar(
         title: Text(l.t('queue')),
         actions: [
+          IconButton(
+            tooltip: l.t('download_history'),
+            onPressed: () => pushPage(context, const DownloadHistoryPage()),
+            icon: const Icon(Icons.history_rounded),
+          ),
           if (failedCount > 0)
             IconButton(
               tooltip: l.t('retry_all_failed'),
@@ -37,23 +56,57 @@ class QueuePage extends StatelessWidget {
           ),
         ],
       ),
-      body: items.isEmpty
-          ? EmptyState(
-              title: l.t('empty_queue'),
-              message: l.t('empty_queue_hint'),
-              asset: 'assets/svg/no_data.svg',
-              action: FilledButton.icon(
-                onPressed: () => showAddLinkSheet(context),
-                icon: const Icon(Icons.add_link_rounded),
-                label: Text(l.t('add')),
+      body: Column(
+        children: [
+          if (allItems.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+              child: SizedBox(
+                width: double.infinity,
+                child: SegmentedButton<String>(
+                  showSelectedIcon: false,
+                  segments: [
+                    ButtonSegment(value: 'all', label: Text(l.t('all'))),
+                    ButtonSegment(value: 'active', label: Text(l.t('active'))),
+                    ButtonSegment(
+                      value: 'finished',
+                      label: Text(l.t('settled')),
+                    ),
+                  ],
+                  selected: {_filter},
+                  onSelectionChanged: (selection) =>
+                      setState(() => _filter = selection.first),
+                ),
               ),
-            )
-          : ListView.separated(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
-              itemCount: items.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 10),
-              itemBuilder: (context, index) => _QueueTile(item: items[index]),
             ),
+          Expanded(
+            child: allItems.isEmpty
+                ? EmptyState(
+                    title: l.t('empty_queue'),
+                    message: l.t('empty_queue_hint'),
+                    asset: 'assets/svg/no_data.svg',
+                    action: FilledButton.icon(
+                      onPressed: () => showAddLinkSheet(context),
+                      icon: const Icon(Icons.add_link_rounded),
+                      label: Text(l.t('add')),
+                    ),
+                  )
+                : items.isEmpty
+                ? EmptyState(
+                    title: l.t('empty_queue'),
+                    message: l.t('empty_queue_hint'),
+                    asset: 'assets/svg/no_data.svg',
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
+                    itemCount: items.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 10),
+                    itemBuilder: (context, index) =>
+                        _QueueTile(item: items[index]),
+                  ),
+          ),
+        ],
+      ),
     );
   }
 }

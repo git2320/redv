@@ -15,7 +15,7 @@ class AppDb {
     final path = p.join(dir.path, 'redv.db');
     final db = await openDatabase(
       path,
-      version: 8,
+      version: 9,
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: _create,
       onUpgrade: _upgrade,
@@ -82,6 +82,7 @@ class AppDb {
     await _createXHistory(db);
     await _createPinterestHistory(db);
     await _createBrowser(db);
+    await _createDownloadHistory(db);
   }
 
   Future<void> _upgrade(Database db, int oldVersion, int newVersion) async {
@@ -126,6 +127,30 @@ class AppDb {
       );
       await db.execute('ALTER TABLE queue ADD COLUMN nextRetryAt INTEGER');
     }
+    if (oldVersion < 9) {
+      await _createDownloadHistory(db);
+    }
+  }
+
+  Future<void> _createDownloadHistory(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS download_history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        queueId INTEGER NOT NULL UNIQUE,
+        url TEXT NOT NULL,
+        title TEXT NOT NULL,
+        status TEXT NOT NULL,
+        error TEXT,
+        kind TEXT,
+        usedFallback INTEGER NOT NULL DEFAULT 0,
+        created INTEGER NOT NULL,
+        finished INTEGER NOT NULL
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_download_history_finished '
+      'ON download_history(finished DESC)',
+    );
   }
 
   Future<void> _createXHistory(Database db) async {

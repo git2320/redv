@@ -5,6 +5,7 @@ import 'package:workmanager/workmanager.dart';
 
 import '../core/app_logger.dart';
 import '../data/db.dart';
+import '../data/download_history.dart';
 import '../data/media_store.dart';
 import '../data/queue_store.dart';
 import '../data/settings.dart';
@@ -64,6 +65,8 @@ Future<void> runSavedSync() async {
     await media.load();
     final queue = QueueStore(db);
     await queue.load();
+    final history = DownloadHistoryStore(db);
+    await history.load();
 
     final reddit = RedditClient(account: account);
     final pinterestAccount = PinterestAccount();
@@ -78,6 +81,7 @@ Future<void> runSavedSync() async {
       x: XClient(),
       pinterest: PinterestClient(cookie: () => pinterestAccount.cookie),
       vault: vault,
+      history: history,
     );
 
     final report = await account.syncSaved(

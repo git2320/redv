@@ -8,6 +8,7 @@ import 'app.dart';
 import 'browser/browser_store.dart';
 import 'core/app_logger.dart';
 import 'data/db.dart';
+import 'data/download_history.dart';
 import 'data/media_store.dart';
 import 'data/playback_store.dart';
 import 'data/queue_store.dart';
@@ -43,6 +44,8 @@ Future<void> main() async {
   await media.load();
   final queue = QueueStore(db);
   await queue.load();
+  final history = DownloadHistoryStore(db);
+  await history.load();
   final browser = BrowserStore(db);
   await browser.load();
 
@@ -71,6 +74,7 @@ Future<void> main() async {
     x: xClient,
     pinterest: pinterestClient,
     vault: vault,
+    history: history,
   );
   final tools = ToolsService(settings);
   final playback = PlaybackStore();
@@ -88,6 +92,7 @@ Future<void> main() async {
         ChangeNotifierProvider.value(value: settings),
         ChangeNotifierProvider.value(value: media),
         ChangeNotifierProvider.value(value: queue),
+        ChangeNotifierProvider.value(value: history),
         ChangeNotifierProvider.value(value: browser),
         ChangeNotifierProvider.value(value: downloads),
         ChangeNotifierProvider.value(value: vault),

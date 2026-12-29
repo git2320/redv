@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:redv/data/db.dart';
+import 'package:redv/data/download_history.dart';
 import 'package:redv/data/media_store.dart';
 import 'package:redv/data/models.dart';
 import 'package:redv/data/queue_store.dart';
@@ -142,6 +143,59 @@ class FakeQueueStore extends QueueStore {
           e.status == QueueStatus.canceled ||
           e.status == QueueStatus.unavailable,
     );
+    notifyListeners();
+  }
+}
+
+class FakeDownloadHistoryStore extends DownloadHistoryStore {
+  FakeDownloadHistoryStore(List<DownloadHistoryItem> items)
+    : _items = List<DownloadHistoryItem>.of(items),
+      super(AppDb.instance);
+
+  final List<DownloadHistoryItem> _items;
+  bool cleared = false;
+
+  @override
+  List<DownloadHistoryItem> get items => List.unmodifiable(_items);
+
+  @override
+  Future<void> record(QueueItem item, {int? at}) async {
+    final queueId = item.id;
+    if (queueId == null) return;
+    DownloadHistoryItem? existing;
+    for (final entry in _items) {
+      if (entry.queueId == queueId) {
+        existing = entry;
+        break;
+      }
+    }
+    final entry = DownloadHistoryItem(
+      id: existing?.id ?? (_items.length + 1),
+      queueId: queueId,
+      url: item.url,
+      title: item.title,
+      status: item.status,
+      error: item.error,
+      kind: item.kind,
+      usedFallback: item.usedFallback,
+      createdAt: item.createdAt,
+      finishedAt: at ?? DateTime.now().millisecondsSinceEpoch,
+    );
+    _items.removeWhere((e) => e.queueId == queueId);
+    _items.insert(0, entry);
+    notifyListeners();
+  }
+
+  @override
+  Future<void> remove(DownloadHistoryItem item) async {
+    _items.removeWhere((e) => e.id == item.id);
+    notifyListeners();
+  }
+
+  @override
+  Future<void> clear() async {
+    cleared = true;
+    _items.clear();
     notifyListeners();
   }
 }
