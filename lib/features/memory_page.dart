@@ -119,7 +119,7 @@ class MemoryPage extends StatelessWidget {
                           'Sampled ${latest.reason} at '
                           '${TimeOfDay.fromDateTime(latest.at).format(context)}',
                           style: TextStyle(
-                            fontSize: 11,
+                            fontSize: 12,
                             color: theme.colorScheme.onSurface.withValues(
                               alpha: 0.55,
                             ),
@@ -213,7 +213,7 @@ class MemoryPage extends StatelessWidget {
                       '${sample.reason} · ${sample.openTabs} tabs · '
                       '${sample.activeDownloads} downloads · '
                       'avail ${sample.systemAvailable > 0 ? formatBytes(sample.systemAvailable) : '—'}',
-                      style: const TextStyle(fontSize: 11),
+                      style: const TextStyle(fontSize: 12),
                     ),
                   ),
             ],

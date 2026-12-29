@@ -63,6 +63,7 @@ class _MediaViewerPageState extends State<MediaViewerPage> {
         body: Center(
           child: IconButton(
             color: Colors.white,
+            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
             icon: const Icon(Icons.close_rounded),
             onPressed: () => Navigator.of(context).pop(),
           ),
@@ -639,6 +640,7 @@ class _MediaViewerTileState extends State<MediaViewerTile> {
             children: [
               IconButton(
                 color: Colors.white,
+                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
                 icon: const Icon(Icons.arrow_back_rounded),
                 onPressed: () => Navigator.of(context).pop(),
               ),
@@ -754,7 +756,7 @@ class _MediaViewerTileState extends State<MediaViewerTile> {
                 children: [
                   Text(
                     _clock(value.position),
-                    style: const TextStyle(color: Colors.white70, fontSize: 11),
+                    style: const TextStyle(color: Colors.white70, fontSize: 12),
                   ),
                   Expanded(
                     child: Slider(
@@ -769,7 +771,7 @@ class _MediaViewerTileState extends State<MediaViewerTile> {
                   ),
                   Text(
                     _clock(duration),
-                    style: const TextStyle(color: Colors.white70, fontSize: 11),
+                    style: const TextStyle(color: Colors.white70, fontSize: 12),
                   ),
                 ],
               ),

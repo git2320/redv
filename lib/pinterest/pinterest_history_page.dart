@@ -272,7 +272,7 @@ class _PinterestHistoryPageState extends State<PinterestHistoryPage> {
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 11,
+                              fontSize: 12,
                               height: 1.4,
                               color: _statusColor(status, colors),
                             ),

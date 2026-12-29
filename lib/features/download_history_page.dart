@@ -111,7 +111,7 @@ class _HistoryTile extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 14,
+                      fontSize: 15,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -121,7 +121,7 @@ class _HistoryTile extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 12,
                       color:
                           item.status == QueueStatus.failed ||
                               item.status == QueueStatus.unavailable
@@ -137,7 +137,7 @@ class _HistoryTile extends StatelessWidget {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: 12,
                           color: theme.colorScheme.onSurface.withValues(
                             alpha: 0.55,
                           ),

@@ -96,7 +96,7 @@ class _RedditLoginPageState extends State<RedditLoginPage> {
                     'Android does not let apps read Chrome\'s cookies. '
                     'Log in here once and redv keeps the session encrypted on this device.',
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 12,
                       height: 1.4,
                       color: Theme.of(
                         context,

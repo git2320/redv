@@ -265,7 +265,7 @@ class _ToolCard extends StatelessWidget {
               ),
               const Text(
                 'Lower CRF keeps more detail.',
-                style: TextStyle(fontSize: 11),
+                style: TextStyle(fontSize: 12),
               ),
             ],
           ),

@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:video_player/video_player.dart';
 
 import '../app.dart';
+import '../core/l10n.dart';
 import '../core/utils.dart';
 import '../data/media_store.dart';
 import '../data/models.dart';
@@ -344,6 +345,7 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
         title: Text(live.title, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
           IconButton(
+            tooltip: L10n.of(context).t('rename'),
             onPressed: _rename,
             icon: const Icon(Icons.drive_file_rename_outline_rounded),
           ),
@@ -555,7 +557,7 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
               Text(
                 label,
                 style: const TextStyle(
-                  fontSize: 11,
+                  fontSize: 12,
                   fontWeight: FontWeight.w600,
                 ),
               ),

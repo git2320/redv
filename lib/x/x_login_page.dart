@@ -130,7 +130,7 @@ class _XLoginPageState extends State<XLoginPage> {
                     'Log in to X here. redv keeps the session encrypted on this '
                     'device and only reads the media pages you choose to import.',
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 12,
                       height: 1.4,
                       color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
                     ),
