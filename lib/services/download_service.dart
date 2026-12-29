@@ -14,6 +14,7 @@ import '../core/utils.dart';
 import '../browser/media_link.dart';
 import '../browser/ytdlp_link.dart';
 import '../browser/ytdlp_service.dart';
+import '../data/download_history.dart';
 import '../data/media_store.dart';
 import '../data/models.dart';
 import '../data/queue_store.dart';
@@ -49,6 +50,7 @@ class DownloadService extends ChangeNotifier {
     required this.x,
     required this.pinterest,
     required this.vault,
+    this.history,
   }) {
     _dio = Dio(
       BaseOptions(
@@ -67,6 +69,7 @@ class DownloadService extends ChangeNotifier {
   final XClient x;
   final PinterestClient pinterest;
   final VaultService vault;
+  final DownloadHistoryStore? history;
 
   late final Dio _dio;
   final Map<int, CancelToken> _tokens = {};
@@ -305,14 +308,24 @@ class DownloadService extends ChangeNotifier {
   Future<void> cancel(QueueItem item) async {
     final id = item.id;
     if (id != null) _tokens[id]?.cancel('canceled');
-    await queue.update(
-      item.copyWith(
-        status: QueueStatus.canceled,
-        attempts: 0,
-        clearNextRetryAt: true,
-      ),
+    final updated = item.copyWith(
+      status: QueueStatus.canceled,
+      attempts: 0,
+      clearNextRetryAt: true,
     );
+    await queue.update(updated);
+    await _recordHistory(updated);
     notifyListeners();
+  }
+
+  Future<void> _recordHistory(QueueItem item) async {
+    final store = history;
+    if (store == null) return;
+    try {
+      await store.record(item);
+    } catch (_) {
+      // History is best-effort; never fail a download over it.
+    }
   }
 
   Future<void> pump({bool scheduleRetries = true}) async {
@@ -576,16 +589,16 @@ class DownloadService extends ChangeNotifier {
           );
         });
 
-        await queue.update(
-          current.copyWith(
-            status: QueueStatus.done,
-            progress: 1,
-            title: displayTitle,
-            clearError: true,
-            attempts: 0,
-            clearNextRetryAt: true,
-          ),
+        final finished = current.copyWith(
+          status: QueueStatus.done,
+          progress: 1,
+          title: displayTitle,
+          clearError: true,
+          attempts: 0,
+          clearNextRetryAt: true,
         );
+        await queue.update(finished);
+        await _recordHistory(finished);
         return;
       }
 
@@ -599,16 +612,16 @@ class DownloadService extends ChangeNotifier {
       final knownUrl = browserLink ? item.url : videoUrl;
       if (videoKey.isNotEmpty && knowsMedia(knownUrl)) {
         // Already saved from another post; do not download the same clip again.
-        await queue.update(
-          current.copyWith(
-            status: QueueStatus.done,
-            progress: 1,
-            title: displayTitle,
-            clearError: true,
-            attempts: 0,
-            clearNextRetryAt: true,
-          ),
+        final finished = current.copyWith(
+          status: QueueStatus.done,
+          progress: 1,
+          title: displayTitle,
+          clearError: true,
+          attempts: 0,
+          clearNextRetryAt: true,
         );
+        await queue.update(finished);
+        await _recordHistory(finished);
         return;
       }
       if (videoKey.isNotEmpty) {
@@ -772,16 +785,16 @@ class DownloadService extends ChangeNotifier {
         ),
       );
 
-      await queue.update(
-        current.copyWith(
-          status: QueueStatus.done,
-          progress: 1,
-          title: displayTitle,
-          clearError: true,
-          attempts: 0,
-          clearNextRetryAt: true,
-        ),
+      final finished = current.copyWith(
+        status: QueueStatus.done,
+        progress: 1,
+        title: displayTitle,
+        clearError: true,
+        attempts: 0,
+        clearNextRetryAt: true,
       );
+      await queue.update(finished);
+      await _recordHistory(finished);
     } catch (e) {
       AppLogger.log('download', '${item.url}: ${_shortError(e)}');
       final canceled = e is DioException && CancelToken.isCancel(e);
@@ -803,18 +816,18 @@ class DownloadService extends ChangeNotifier {
           : shouldRetry
           ? QueueStatus.queued
           : QueueStatus.failed;
-      await queue.update(
-        current.copyWith(
-          status: status,
-          progress: shouldRetry ? 0 : current.progress,
-          error: failureMessageFor(e),
-          attempts: status == QueueStatus.queued || status == QueueStatus.failed
-              ? failedAttempts
-              : 0,
-          nextRetryAt: nextRetryAt,
-          clearNextRetryAt: nextRetryAt == null,
-        ),
+      final updated = current.copyWith(
+        status: status,
+        progress: shouldRetry ? 0 : current.progress,
+        error: failureMessageFor(e),
+        attempts: status == QueueStatus.queued || status == QueueStatus.failed
+            ? failedAttempts
+            : 0,
+        nextRetryAt: nextRetryAt,
+        clearNextRetryAt: nextRetryAt == null,
       );
+      await queue.update(updated);
+      if (status != QueueStatus.queued) await _recordHistory(updated);
     } finally {
       _claimedMedia.removeAll(claimedMedia);
       for (final path in reservedPaths) {
