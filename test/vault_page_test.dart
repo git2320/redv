@@ -74,6 +74,7 @@ void main() {
       ),
     );
 
+    await tester.pumpAndSettle();
     expect(find.text('Create a Vault PIN'), findsOneWidget);
     await _enterPin(tester, '1234');
     expect(find.text('Confirm your PIN'), findsOneWidget);

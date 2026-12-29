@@ -49,7 +49,7 @@ void main() {
           ChangeNotifierProvider<Settings>.value(value: settings),
           ChangeNotifierProvider<MediaStore>.value(value: store),
           ChangeNotifierProvider<QueueStore>.value(value: queue),
-          Provider<DownloadService>.value(value: downloads),
+          ChangeNotifierProvider<DownloadService>.value(value: downloads),
         ],
         child: MaterialApp(
           theme: AppTheme.light(),
@@ -70,6 +70,7 @@ void main() {
       ),
     );
 
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
     expect(find.text('Add media'), findsOneWidget);

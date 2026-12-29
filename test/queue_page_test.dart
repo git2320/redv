@@ -81,7 +81,7 @@ void main() {
         providers: [
           ChangeNotifierProvider<Settings>.value(value: settings),
           ChangeNotifierProvider<QueueStore>.value(value: queue),
-          Provider<DownloadService>.value(value: downloads),
+          ChangeNotifierProvider<DownloadService>.value(value: downloads),
         ],
         child: MaterialApp(
           theme: AppTheme.light(),
@@ -93,6 +93,7 @@ void main() {
       ),
     );
 
+    await tester.pumpAndSettle();
     expect(find.text('Network timed out'), findsOneWidget);
     expect(find.text('Unavailable'), findsOneWidget);
     expect(find.text('Saved via Reddit preview'), findsOneWidget);
