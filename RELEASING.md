@@ -77,8 +77,32 @@ the areas touched by the release:
 - Vault: unlock with PIN/biometric, lock, and move a file in and out.
 - Tools: one convert/trim operation.
 - Backup: create a zip backup and restore it on a clean library or test device.
-- Settings: theme, language, and diagnostic export.
+- Settings: theme, language, diagnostic export and the **Storage used**
+  breakdown.
+- Background saved sync: enable it, open **Keep background sync reliable** and
+  set redv to unrestricted battery. After a periodic check runs, reopen Settings
+  and confirm **Last background check** shows the latest result.
+- Storage cleanup: clear thumbnails, the debug log and temporary cache, then
+  delete local backups after confirming. Check that library, trash and vault
+  media are still intact.
 - Install over the previous release without uninstalling first.
+
+### Device-only checks
+
+These checks need a real phone or emulator and cannot be covered by CI. Run
+the relevant ones before tagging a release that changes that area:
+
+- Background saved sync runs while redv is closed (WorkManager) and records
+  its result. Test at least one OEM battery-optimization setup, such as
+  Samsung or Xiaomi, where background restrictions are easy to trigger.
+- Low-memory device or a 2 GB emulator: open Library, Queue, Browser and Vault,
+  check **Memory & performance**, and confirm there are no crashes or OOM
+  restarts.
+- Fresh install, update install over the previous release, and backup/restore
+  between two devices.
+
+Record the phone/emulator model and Android version with the release PR or
+release notes so a later regression can be compared like for like.
 
 ## 5. After publishing
 
