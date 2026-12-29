@@ -1142,7 +1142,7 @@ class _BrowserBar extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 12,
                       color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
                     ),
                   ),
@@ -1636,7 +1636,7 @@ class _MediaSheetState extends State<_MediaSheet> {
               child: Text(
                 'Best',
                 style: TextStyle(
-                  fontSize: 10,
+                  fontSize: 12,
                   fontWeight: FontWeight.w700,
                   color: theme.colorScheme.onPrimaryContainer,
                 ),
@@ -1665,7 +1665,7 @@ class _MediaSheetState extends State<_MediaSheet> {
       child: Text(
         title.toUpperCase(),
         style: TextStyle(
-          fontSize: 11,
+          fontSize: 12,
           fontWeight: FontWeight.w700,
           letterSpacing: 0.6,
           color: theme.colorScheme.onSurface.withValues(alpha: 0.55),

@@ -124,7 +124,7 @@ class MediaThumb extends StatelessWidget {
                       Text(
                         formatDuration(item.durationMs),
                         style: const TextStyle(
-                          fontSize: 10,
+                          fontSize: 12,
                           color: Colors.white,
                           fontWeight: FontWeight.w600,
                         ),
@@ -196,7 +196,7 @@ class SectionTile extends StatelessWidget {
           : Text(
               subtitle!,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: 13,
                 color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
               ),
             ),
@@ -264,7 +264,7 @@ class SectionSwitch extends StatelessWidget {
           : Text(
               subtitle!,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: 13,
                 color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
               ),
             ),
@@ -286,7 +286,7 @@ class SectionHeader extends StatelessWidget {
       child: Text(
         text.toUpperCase(),
         style: TextStyle(
-          fontSize: 11,
+          fontSize: 12,
           letterSpacing: 0.8,
           fontWeight: FontWeight.w700,
           color: theme.colorScheme.primary,
@@ -320,7 +320,7 @@ class ProgressPill extends StatelessWidget {
           Text(
             label!,
             style: TextStyle(
-              fontSize: 11,
+              fontSize: 12,
               color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
             ),
           ),

@@ -332,6 +332,7 @@ class _LibraryPageState extends State<LibraryPage>
         leading: _selecting
             ? IconButton(
                 onPressed: _exitSelection,
+                tooltip: l.t('exit_selection'),
                 icon: const Icon(Icons.close_rounded),
               )
             : null,
@@ -378,11 +379,12 @@ class _LibraryPageState extends State<LibraryPage>
             : [
                 IconButton(
                   onPressed: _showAdvancedFilters,
-                  tooltip: 'Filters',
+                  tooltip: l.t('filters'),
                   icon: const Icon(Icons.filter_list_rounded),
                 ),
                 IconButton(
                   onPressed: () => setState(() => _searching = !_searching),
+                  tooltip: l.t('search'),
                   icon: const Icon(Icons.search_rounded),
                 ),
                 PopupMenuButton<String>(
@@ -424,6 +426,7 @@ class _LibraryPageState extends State<LibraryPage>
                   hintText: l.t('search'),
                   prefixIcon: const Icon(Icons.search_rounded),
                   suffixIcon: IconButton(
+                    tooltip: l.t('clear_search'),
                     icon: const Icon(Icons.close_rounded),
                     onPressed: () => setState(() {
                       _searchController.clear();
@@ -461,83 +464,99 @@ class _LibraryPageState extends State<LibraryPage>
                         itemBuilder: (context, index) {
                           final item = items[index];
                           final selected = _selected.contains(item.id);
-                          return GestureDetector(
-                            onTap: () {
-                              if (_selecting) {
-                                _toggleSelection(item);
-                              } else {
-                                Navigator.of(context).push(
-                                  MaterialPageRoute(
-                                    fullscreenDialog: true,
-                                    builder: (_) => MediaViewerPage(
-                                      items: items,
-                                      initialIndex: index,
-                                    ),
+                          void openItem() {
+                            if (_selecting) {
+                              _toggleSelection(item);
+                            } else {
+                              Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  fullscreenDialog: true,
+                                  builder: (_) => MediaViewerPage(
+                                    items: items,
+                                    initialIndex: index,
                                   ),
-                                );
-                              }
-                            },
-                            onLongPress: () => _toggleSelection(item),
-                            child: Stack(
-                              children: [
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                ),
+                              );
+                            }
+                          }
+
+                          void toggleSelection() => _toggleSelection(item);
+                          final semanticsLabel =
+                              '${item.title}, ${item.kind.label}, '
+                              '${formatBytes(item.sizeBytes)}';
+                          return Semantics(
+                            button: true,
+                            selected: selected,
+                            label: semanticsLabel,
+                            onTap: openItem,
+                            onLongPress: toggleSelection,
+                            child: GestureDetector(
+                              excludeFromSemantics: true,
+                              onTap: openItem,
+                              onLongPress: toggleSelection,
+                              child: ExcludeSemantics(
+                                child: Stack(
                                   children: [
-                                    Expanded(
-                                      child: Container(
-                                        decoration: BoxDecoration(
-                                          borderRadius: BorderRadius.circular(
-                                            14,
+                                    Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Expanded(
+                                          child: Container(
+                                            decoration: BoxDecoration(
+                                              borderRadius:
+                                                  BorderRadius.circular(14),
+                                              border: selected
+                                                  ? Border.all(
+                                                      color: Theme.of(
+                                                        context,
+                                                      ).colorScheme.primary,
+                                                      width: 2.5,
+                                                    )
+                                                  : null,
+                                            ),
+                                            child: MediaThumb(item: item),
                                           ),
-                                          border: selected
-                                              ? Border.all(
-                                                  color: Theme.of(
-                                                    context,
-                                                  ).colorScheme.primary,
-                                                  width: 2.5,
-                                                )
-                                              : null,
                                         ),
-                                        child: MediaThumb(item: item),
-                                      ),
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          item.title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                        Text(
+                                          '${item.kind.label} · ${formatBytes(item.sizeBytes)}',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .onSurface
+                                                .withValues(alpha: 0.5),
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      item.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
+                                    if (selected)
+                                      const Positioned(
+                                        right: 6,
+                                        top: 6,
+                                        child: CircleAvatar(
+                                          radius: 11,
+                                          child: Icon(
+                                            Icons.check_rounded,
+                                            size: 14,
+                                          ),
+                                        ),
                                       ),
-                                    ),
-                                    Text(
-                                      '${item.kind.label} · ${formatBytes(item.sizeBytes)}',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 10,
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .onSurface
-                                            .withValues(alpha: 0.5),
-                                      ),
-                                    ),
                                   ],
                                 ),
-                                if (selected)
-                                  const Positioned(
-                                    right: 6,
-                                    top: 6,
-                                    child: CircleAvatar(
-                                      radius: 11,
-                                      child: Icon(
-                                        Icons.check_rounded,
-                                        size: 14,
-                                      ),
-                                    ),
-                                  ),
-                              ],
+                              ),
                             ),
                           );
                         },
@@ -855,6 +874,7 @@ class _LibraryPageState extends State<LibraryPage>
                   '${collection.name} · ${store.library.where((e) => e.collectionId == collection.id).length}',
                 ),
                 trailing: IconButton(
+                  tooltip: L10n.of(context).t('delete_collection'),
                   icon: const Icon(Icons.delete_outline_rounded),
                   onPressed: () async {
                     Navigator.pop(context);
@@ -906,29 +926,30 @@ class TrashPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l = L10n.of(context);
     final store = context.watch<MediaStore>();
     final items = store.trashed;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Trash'),
+        title: Text(l.t('trash')),
         actions: [
           if (items.isNotEmpty)
             IconButton(
-              tooltip: 'Empty trash',
+              tooltip: l.t('empty_trash'),
               onPressed: () async {
                 final ok = await showDialog<bool>(
                   context: context,
                   builder: (context) => AlertDialog(
-                    title: const Text('Delete forever?'),
+                    title: Text(l.t('delete_forever_confirm')),
                     content: const Text('This cannot be undone.'),
                     actions: [
                       TextButton(
                         onPressed: () => Navigator.pop(context, false),
-                        child: const Text('Cancel'),
+                        child: Text(l.t('cancel')),
                       ),
                       FilledButton(
                         onPressed: () => Navigator.pop(context, true),
-                        child: const Text('Delete'),
+                        child: Text(l.t('delete')),
                       ),
                     ],
                   ),
@@ -940,8 +961,8 @@ class TrashPage extends StatelessWidget {
         ],
       ),
       body: items.isEmpty
-          ? const EmptyState(
-              title: 'Trash is empty',
+          ? EmptyState(
+              title: l.t('trash_empty'),
               message: 'Deleted items stay here until you empty the trash.',
             )
           : ListView.builder(
@@ -966,10 +987,12 @@ class TrashPage extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       IconButton(
+                        tooltip: l.t('restore'),
                         icon: const Icon(Icons.restore_rounded),
                         onPressed: () => store.restore(item),
                       ),
                       IconButton(
+                        tooltip: l.t('delete_forever'),
                         icon: const Icon(Icons.delete_forever_outlined),
                         onPressed: () => store.deleteForever(item),
                       ),

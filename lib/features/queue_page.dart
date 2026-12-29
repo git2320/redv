@@ -125,7 +125,7 @@ class _QueueTile extends StatelessWidget {
         ? l.t('saved_via_reddit_preview')
         : (item.error ?? label);
     final subtitle = item.isWaitingRetry
-        ? 'Retrying automatically (${item.attempts}/'
+        ? '${l.t('retrying_automatically')} (${item.attempts}/'
               '${DownloadService.maxAutomaticRetries}) — $base'
         : base;
 
@@ -154,7 +154,7 @@ class _QueueTile extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 14,
+                      fontSize: 15,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -164,7 +164,7 @@ class _QueueTile extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 12,
                       color:
                           item.status == QueueStatus.failed ||
                               item.status == QueueStatus.unavailable
@@ -186,20 +186,20 @@ class _QueueTile extends StatelessWidget {
             ),
             if (item.isActive)
               IconButton(
-                tooltip: 'Cancel',
+                tooltip: l.t('cancel'),
                 onPressed: () => downloads.cancel(item),
                 icon: const Icon(Icons.close_rounded),
               )
             else if (item.status == QueueStatus.failed ||
                 item.status == QueueStatus.canceled)
               IconButton(
-                tooltip: 'Retry',
+                tooltip: l.t('retry'),
                 onPressed: () => downloads.retry(item),
                 icon: const Icon(Icons.refresh_rounded),
               )
             else
               IconButton(
-                tooltip: 'Remove',
+                tooltip: l.t('remove'),
                 onPressed: () => context.read<QueueStore>().remove(item),
                 icon: const Icon(Icons.delete_outline_rounded),
               ),
@@ -214,37 +214,37 @@ class _QueueTile extends StatelessWidget {
       QueueStatus.queued => (
         Icons.schedule_rounded,
         theme.colorScheme.primary,
-        'Queued',
+        l.t('queued'),
       ),
       QueueStatus.resolving => (
         Icons.travel_explore_rounded,
         theme.colorScheme.primary,
-        'Resolving link',
+        l.t('resolving'),
       ),
       QueueStatus.downloading => (
         Icons.downloading_rounded,
         theme.colorScheme.primary,
-        'Downloading',
+        l.t('downloading'),
       ),
       QueueStatus.processing => (
         Icons.movie_filter_outlined,
         theme.colorScheme.tertiary,
-        'Processing',
+        l.t('processing'),
       ),
       QueueStatus.done => (
         Icons.check_circle_outline_rounded,
         Colors.green,
-        'Saved to library',
+        l.t('saved_to_library'),
       ),
       QueueStatus.failed => (
         Icons.error_outline_rounded,
         theme.colorScheme.error,
-        'Failed',
+        l.t('failed'),
       ),
       QueueStatus.canceled => (
         Icons.block_rounded,
         theme.colorScheme.onSurfaceVariant,
-        'Canceled',
+        l.t('canceled'),
       ),
       QueueStatus.unavailable => (
         Icons.link_off_rounded,

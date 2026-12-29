@@ -126,7 +126,7 @@ class _VaultPageState extends State<VaultPage> {
                 padding: EdgeInsets.all(16),
                 child: Text(
                   'Vault files are encrypted with AES-256-GCM. The key never leaves the Android Keystore.',
-                  style: TextStyle(fontSize: 11, height: 1.4),
+                  style: TextStyle(fontSize: 12, height: 1.4),
                 ),
               ),
             ],
@@ -222,7 +222,7 @@ class _VaultPageState extends State<VaultPage> {
         ),
         actions: [
           IconButton(
-            tooltip: 'Lock',
+            tooltip: l.t('lock'),
             onPressed: () {
               context.read<VaultService>().lock();
               context.read<VaultService>().wipeCache();
@@ -230,6 +230,7 @@ class _VaultPageState extends State<VaultPage> {
             icon: const Icon(Icons.lock_rounded),
           ),
           IconButton(
+            tooltip: l.t('vault_settings'),
             onPressed: _openSettings,
             icon: const Icon(Icons.more_vert_rounded),
           ),
@@ -257,38 +258,48 @@ class _VaultPageState extends State<VaultPage> {
                   itemCount: items.length,
                   itemBuilder: (context, index) {
                     final item = items[index];
-                    return GestureDetector(
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          fullscreenDialog: true,
-                          builder: (_) => MediaViewerPage(
-                            items: items,
-                            initialIndex: index,
+                    void openItem() => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        fullscreenDialog: true,
+                        builder: (_) =>
+                            MediaViewerPage(items: items, initialIndex: index),
+                      ),
+                    );
+                    return Semantics(
+                      button: true,
+                      label:
+                          '${item.title}, ${item.kind.label}, '
+                          '${_size(item.sizeBytes)}',
+                      onTap: openItem,
+                      onLongPress: () => _itemMenu(item),
+                      child: GestureDetector(
+                        excludeFromSemantics: true,
+                        onTap: openItem,
+                        onLongPress: () => _itemMenu(item),
+                        child: ExcludeSemantics(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: MediaThumb(item: item, showBadge: false),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                item.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              Text(
+                                '${item.kind.label} · ${_size(item.sizeBytes)}',
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                            ],
                           ),
                         ),
-                      ),
-                      onLongPress: () => _itemMenu(item),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: MediaThumb(item: item, showBadge: false),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            item.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          Text(
-                            '${item.kind.label} · ${_size(item.sizeBytes)}',
-                            style: const TextStyle(fontSize: 10),
-                          ),
-                        ],
                       ),
                     );
                   },
@@ -446,7 +457,7 @@ class _PinScreenState extends State<_PinScreen> {
             if (_shake != null)
               Text(
                 _shake!,
-                style: TextStyle(fontSize: 11, color: theme.colorScheme.error),
+                style: TextStyle(fontSize: 12, color: theme.colorScheme.error),
               ),
             const Spacer(),
             _keypad(),
@@ -456,6 +467,7 @@ class _PinScreenState extends State<_PinScreen> {
               children: [
                 if (widget.biometric)
                   IconButton(
+                    tooltip: l.t('biometric'),
                     onPressed: widget.onBiometric,
                     iconSize: 30,
                     icon: const Icon(Icons.fingerprint_rounded),

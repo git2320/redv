@@ -98,6 +98,13 @@ void main() {
     expect(find.text('Pin photo'), findsOneWidget);
     expect(find.text('Old trash'), findsNothing);
 
+    final searchButton = find.ancestor(
+      of: find.byIcon(Icons.search_rounded),
+      matching: find.byType(IconButton),
+    );
+    expect(tester.getSize(searchButton).width, greaterThanOrEqualTo(48));
+    expect(tester.getSize(searchButton).height, greaterThanOrEqualTo(48));
+
     await tester.tap(find.text('Videos'));
     await tester.pumpAndSettle();
     expect(find.text('Reddit clip'), findsOneWidget);
@@ -171,5 +178,25 @@ void main() {
     expect(store.library.map((e) => e.title), contains('X photo'));
     expect(find.text('X photo'), findsNothing);
     expect(find.text('Old trash'), findsOneWidget);
+  });
+  testWidgets('library grid items expose accessible labels', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final semantics = tester.ensureSemantics();
+    addTearDown(semantics.dispose);
+
+    final settings = (await tester.runAsync(() => loadTestSettings(tempDir)))!;
+    final store = FakeMediaStore(_items);
+
+    await tester.pumpWidget(_app(settings, store));
+    await tester.pumpAndSettle();
+
+    expect(find.bySemanticsLabel('Reddit clip, Video, 4.9 KB'), findsOneWidget);
+    expect(find.bySemanticsLabel('X photo, Image, 2.9 KB'), findsOneWidget);
+    expect(find.bySemanticsLabel('Pin photo, Image, 1.0 KB'), findsOneWidget);
+    expect(find.byTooltip('Filters'), findsOneWidget);
+    expect(find.byTooltip('Search library'), findsOneWidget);
   });
 }

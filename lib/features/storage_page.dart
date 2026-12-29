@@ -105,7 +105,7 @@ class _StoragePageState extends State<StoragePage> {
                         _error!,
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: 12,
                           color: theme.colorScheme.onSurface.withValues(
                             alpha: 0.6,
                           ),

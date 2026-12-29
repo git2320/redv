@@ -44,6 +44,8 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     final settings = (await tester.runAsync(() => loadTestSettings(tempDir)))!;
+    final semantics = tester.ensureSemantics();
+    addTearDown(semantics.dispose);
     final store = FakeMediaStore(const [
       MediaItem(
         id: 10,
@@ -90,6 +92,10 @@ void main() {
     await _enterPin(tester, '1234');
     expect(vault.unlocked, isTrue);
     expect(find.text('Private clip'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel('Private clip, Video, 0.0 MB'),
+      findsOneWidget,
+    );
 
     await tester.tap(find.byTooltip('Lock'));
     await tester.pumpAndSettle();

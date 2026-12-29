@@ -98,7 +98,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                 child: Text(
                   'Media you download stays on this device.',
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: 12,
                     color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
                   ),
                 ),
