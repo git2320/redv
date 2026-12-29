@@ -589,7 +589,7 @@ class DownloadService extends ChangeNotifier {
           );
         });
 
-        final finished = current.copyWith(
+        final completed = current.copyWith(
           status: QueueStatus.done,
           progress: 1,
           title: displayTitle,
@@ -597,8 +597,8 @@ class DownloadService extends ChangeNotifier {
           attempts: 0,
           clearNextRetryAt: true,
         );
-        await queue.update(finished);
-        await _recordHistory(finished);
+        await queue.update(completed);
+        await _recordHistory(completed);
         return;
       }
 
@@ -612,7 +612,7 @@ class DownloadService extends ChangeNotifier {
       final knownUrl = browserLink ? item.url : videoUrl;
       if (videoKey.isNotEmpty && knowsMedia(knownUrl)) {
         // Already saved from another post; do not download the same clip again.
-        final finished = current.copyWith(
+        final completed = current.copyWith(
           status: QueueStatus.done,
           progress: 1,
           title: displayTitle,
@@ -620,8 +620,8 @@ class DownloadService extends ChangeNotifier {
           attempts: 0,
           clearNextRetryAt: true,
         );
-        await queue.update(finished);
-        await _recordHistory(finished);
+        await queue.update(completed);
+        await _recordHistory(completed);
         return;
       }
       if (videoKey.isNotEmpty) {
@@ -785,7 +785,7 @@ class DownloadService extends ChangeNotifier {
         ),
       );
 
-      final finished = current.copyWith(
+      final completed = current.copyWith(
         status: QueueStatus.done,
         progress: 1,
         title: displayTitle,
@@ -793,8 +793,8 @@ class DownloadService extends ChangeNotifier {
         attempts: 0,
         clearNextRetryAt: true,
       );
-      await queue.update(finished);
-      await _recordHistory(finished);
+      await queue.update(completed);
+      await _recordHistory(completed);
     } catch (e) {
       AppLogger.log('download', '${item.url}: ${_shortError(e)}');
       final canceled = e is DioException && CancelToken.isCancel(e);
