@@ -68,9 +68,13 @@ class _QueueTile extends StatelessWidget {
     final theme = Theme.of(context);
     final downloads = context.read<DownloadService>();
     final (icon, color, label) = _status(theme, l);
-    final subtitle = item.status == QueueStatus.done && item.usedFallback
+    final base = item.status == QueueStatus.done && item.usedFallback
         ? l.t('saved_via_reddit_preview')
         : (item.error ?? label);
+    final subtitle = item.isWaitingRetry
+        ? 'Retrying automatically (${item.attempts}/'
+              '${DownloadService.maxAutomaticRetries}) — $base'
+        : base;
 
     return Card(
       child: Padding(

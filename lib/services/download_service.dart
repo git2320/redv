@@ -76,12 +76,25 @@ class DownloadService extends ChangeNotifier {
   /// the same photo or clip cannot save it twice at the same time.
   final Set<String> _claimedMedia = {};
   bool _pumping = false;
+  bool _disposed = false;
   int _lastProgressTick = 0;
+  Timer? _retryTimer;
 
   /// Queue entries processed at once. An image pin can additionally download
   /// several of its photos at the same time, see [_parallelImages].
   static const int _parallelItems = 4;
   static const int _parallelImages = 3;
+
+  /// Automatic retries scheduled for one temporarily failing queue item.
+  static const int maxAutomaticRetries = 4;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    super.dispose();
+  }
 
   bool get isBusy => _runningIds.isNotEmpty || _pumping;
 
@@ -238,6 +251,8 @@ class DownloadService extends ChangeNotifier {
             progress: 0,
             clearError: true,
             usedFallback: false,
+            attempts: 0,
+            clearNextRetryAt: true,
           ),
         );
         for (final extra in stale.skip(1)) {
@@ -255,7 +270,13 @@ class DownloadService extends ChangeNotifier {
 
   Future<void> retry(QueueItem item) async {
     await queue.update(
-      item.copyWith(status: QueueStatus.queued, progress: 0, clearError: true),
+      item.copyWith(
+        status: QueueStatus.queued,
+        progress: 0,
+        clearError: true,
+        attempts: 0,
+        clearNextRetryAt: true,
+      ),
     );
     unawaited(pump());
   }
@@ -272,6 +293,8 @@ class DownloadService extends ChangeNotifier {
           status: QueueStatus.queued,
           progress: 0,
           clearError: true,
+          attempts: 0,
+          clearNextRetryAt: true,
         ),
       );
     }
@@ -282,25 +305,57 @@ class DownloadService extends ChangeNotifier {
   Future<void> cancel(QueueItem item) async {
     final id = item.id;
     if (id != null) _tokens[id]?.cancel('canceled');
-    await queue.update(item.copyWith(status: QueueStatus.canceled));
+    await queue.update(
+      item.copyWith(
+        status: QueueStatus.canceled,
+        attempts: 0,
+        clearNextRetryAt: true,
+      ),
+    );
     notifyListeners();
   }
 
-  Future<void> pump() async {
+  Future<void> pump({bool scheduleRetries = true}) async {
     if (_pumping) return;
     _pumping = true;
+    _retryTimer?.cancel();
+    _retryTimer = null;
     notifyListeners();
     try {
       while (true) {
         const limit = _parallelItems;
-        final pending = queue.items
+        final now = DateTime.now().millisecondsSinceEpoch;
+        final queued = queue.items
             .where((e) => e.status == QueueStatus.queued)
-            .toList();
+            .toList(growable: false);
+        final pending = queued
+            .where((e) => e.nextRetryAt == null || e.nextRetryAt! <= now)
+            .toList(growable: false);
         final running = _runningIds.length;
         if (pending.isEmpty) {
-          if (running == 0) break;
-          await Future<void>.delayed(const Duration(milliseconds: 300));
-          continue;
+          if (running > 0) {
+            await Future<void>.delayed(const Duration(milliseconds: 300));
+            continue;
+          }
+          if (scheduleRetries) {
+            int? earliest;
+            for (final item in queued) {
+              final at = item.nextRetryAt;
+              if (at != null && (earliest == null || at < earliest)) {
+                earliest = at;
+              }
+            }
+            if (earliest != null) {
+              final delay = earliest - DateTime.now().millisecondsSinceEpoch;
+              if (delay > 0) {
+                _retryTimer = Timer(Duration(milliseconds: delay), () {
+                  _retryTimer = null;
+                  if (!_disposed) unawaited(pump());
+                });
+              }
+            }
+          }
+          break;
         }
         if (running >= limit) {
           await Future<void>.delayed(const Duration(milliseconds: 300));
@@ -403,6 +458,7 @@ class DownloadService extends ChangeNotifier {
           progress: 0.02,
           clearError: true,
           usedFallback: false,
+          clearNextRetryAt: true,
         ),
       );
 
@@ -526,6 +582,8 @@ class DownloadService extends ChangeNotifier {
             progress: 1,
             title: displayTitle,
             clearError: true,
+            attempts: 0,
+            clearNextRetryAt: true,
           ),
         );
         return;
@@ -547,6 +605,8 @@ class DownloadService extends ChangeNotifier {
             progress: 1,
             title: displayTitle,
             clearError: true,
+            attempts: 0,
+            clearNextRetryAt: true,
           ),
         );
         return;
@@ -718,18 +778,42 @@ class DownloadService extends ChangeNotifier {
           progress: 1,
           title: displayTitle,
           clearError: true,
+          attempts: 0,
+          clearNextRetryAt: true,
         ),
       );
     } catch (e) {
       AppLogger.log('download', '${item.url}: ${_shortError(e)}');
       final canceled = e is DioException && CancelToken.isCancel(e);
+      final permanent = !canceled && isPermanentFailure(e);
+      final failedAttempts = current.attempts + 1;
+      final shouldRetry =
+          !canceled &&
+          !permanent &&
+          failedAttempts <= maxAutomaticRetries &&
+          isRetryableFailure(e);
+      final retryIn = shouldRetry ? retryDelayFor(e, failedAttempts) : null;
+      final nextRetryAt = retryIn == null
+          ? null
+          : DateTime.now().add(retryIn).millisecondsSinceEpoch;
       final status = canceled
           ? QueueStatus.canceled
-          : isPermanentFailure(e)
+          : permanent
           ? QueueStatus.unavailable
+          : shouldRetry
+          ? QueueStatus.queued
           : QueueStatus.failed;
       await queue.update(
-        current.copyWith(status: status, error: failureMessageFor(e)),
+        current.copyWith(
+          status: status,
+          progress: shouldRetry ? 0 : current.progress,
+          error: failureMessageFor(e),
+          attempts: status == QueueStatus.queued || status == QueueStatus.failed
+              ? failedAttempts
+              : 0,
+          nextRetryAt: nextRetryAt,
+          clearNextRetryAt: nextRetryAt == null,
+        ),
       );
     } finally {
       _claimedMedia.removeAll(claimedMedia);
@@ -803,6 +887,97 @@ class DownloadService extends ChangeNotifier {
     }
     if (error is YtdlpException) return _looksPermanentlyGone(error.message);
     return false;
+  }
+
+  /// True for temporary failures that are worth retrying automatically.
+  static bool isRetryableFailure(Object error) {
+    if (error is MediaUnavailableException) return false;
+    if (isPermanentFailure(error)) return false;
+    if (error is DioException) {
+      if (CancelToken.isCancel(error)) return false;
+      final status = error.response?.statusCode;
+      if (status != null) {
+        return status == 408 ||
+            status == 425 ||
+            status == 429 ||
+            (status >= 500 && status <= 599);
+      }
+      return switch (error.type) {
+        DioExceptionType.connectionTimeout ||
+        DioExceptionType.sendTimeout ||
+        DioExceptionType.receiveTimeout ||
+        DioExceptionType.connectionError ||
+        DioExceptionType.unknown => true,
+        _ => false,
+      };
+    }
+    if (error is SocketException ||
+        error is HandshakeException ||
+        error is TimeoutException) {
+      return true;
+    }
+    if (error is FileSystemException ||
+        error is StateError ||
+        error is FormatException) {
+      return false;
+    }
+    final message = switch (error) {
+      RedditException e => e.message,
+      XException e => e.message,
+      PinterestException e => e.message,
+      YtdlpException e => e.message,
+      _ => error.toString(),
+    };
+    final lower = message.toLowerCase();
+    if (lower.contains('wi-fi only') ||
+        lower.contains('link is damaged') ||
+        lower.contains('no downloadable') ||
+        lower.contains('no media redv can download') ||
+        lower.contains('could not merge')) {
+      return false;
+    }
+    if (RegExp(r'http error 5\d\d').hasMatch(lower)) return true;
+    const transient = [
+      'http error 408',
+      'http error 425',
+      'http error 429',
+      'rate-limit',
+      'too many requests',
+      'timed out',
+      'timeout',
+      'temporarily unavailable',
+      'service unavailable',
+      'bad gateway',
+      'could not reach',
+      'check your connection',
+      'network',
+      'connection reset',
+      'connection refused',
+      'failed host lookup',
+      'name or service not known',
+      'urlopen error',
+      'unable to download webpage',
+      'socket',
+    ];
+    return transient.any(lower.contains);
+  }
+
+  /// Exponential backoff for automatic retries, with Retry-After support for
+  /// rate-limited responses. Attempt starts at 1 for the first retry.
+  static Duration retryDelayFor(Object error, int attempt) {
+    if (error is DioException) {
+      final status = error.response?.statusCode;
+      if (status == 429 || status == 503) {
+        final header = error.response?.headers.value('retry-after');
+        final parsed = int.tryParse((header ?? '').trim());
+        if (parsed != null && parsed > 0) {
+          return Duration(seconds: parsed > 3600 ? 3600 : parsed);
+        }
+      }
+    }
+    final exponent = (attempt - 1).clamp(0, 8);
+    final seconds = 30 * (1 << exponent);
+    return Duration(seconds: seconds > 900 ? 900 : seconds);
   }
 
   static bool _looksLikeExtractorError(String message) {

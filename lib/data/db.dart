@@ -15,7 +15,7 @@ class AppDb {
     final path = p.join(dir.path, 'redv.db');
     final db = await openDatabase(
       path,
-      version: 7,
+      version: 8,
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: _create,
       onUpgrade: _upgrade,
@@ -73,7 +73,9 @@ class AppDb {
         error TEXT,
         created INTEGER NOT NULL,
         kind TEXT,
-        usedFallback INTEGER NOT NULL DEFAULT 0
+        usedFallback INTEGER NOT NULL DEFAULT 0,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        nextRetryAt INTEGER
       )
     ''');
 
@@ -115,6 +117,14 @@ class AppDb {
       await db.execute(
         'ALTER TABLE queue ADD COLUMN usedFallback INTEGER NOT NULL DEFAULT 0',
       );
+    }
+    if (oldVersion < 8) {
+      // Automatic retries store how many attempts were scheduled and when the
+      // next attempt is due.
+      await db.execute(
+        'ALTER TABLE queue ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0',
+      );
+      await db.execute('ALTER TABLE queue ADD COLUMN nextRetryAt INTEGER');
     }
   }
 

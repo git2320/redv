@@ -122,4 +122,24 @@ void main() {
     expect(mediaKindFromDb(null), MediaKind.video);
     expect(queueStatusFromDb('nope'), QueueStatus.queued);
   });
+  test('QueueItem stores retry attempts and due time', () {
+    const waiting = QueueItem(
+      id: 3,
+      url: 'https://example.com/a.mp4',
+      title: 'a',
+      status: QueueStatus.queued,
+      attempts: 2,
+      nextRetryAt: 5000,
+      createdAt: 1,
+    );
+    expect(waiting.isWaitingRetryAt(4000), isTrue);
+    expect(waiting.isWaitingRetryAt(5000), isFalse);
+
+    final restored = QueueItem.fromMap(waiting.toMap());
+    expect(restored.attempts, 2);
+    expect(restored.nextRetryAt, 5000);
+    expect(restored.copyWith(attempts: 3, nextRetryAt: 9000).nextRetryAt, 9000);
+    expect(restored.copyWith(clearNextRetryAt: true).nextRetryAt, isNull);
+    expect(restored.copyWith(attempts: 0).attempts, 0);
+  });
 }
