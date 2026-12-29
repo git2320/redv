@@ -8,6 +8,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'support/fakes.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   late Directory tempDir;
 
   setUp(() {
@@ -80,9 +82,7 @@ void main() {
     },
   );
 
-  testWidgets('disabled background sync records that it was skipped', (
-    tester,
-  ) async {
+  test('disabled background sync records that it was skipped', () async {
     await loadTestSettings(tempDir, extra: {'backgroundSavedSync': false});
     await runSavedSync();
 
