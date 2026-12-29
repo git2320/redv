@@ -823,7 +823,7 @@ class DownloadService extends ChangeNotifier {
         .replaceFirst(RegExp(r'^\s*ERROR:\s*', caseSensitive: false), '')
         .trim();
     final lower = cleaned.toLowerCase();
-    bool has(Pattern pattern) => RegExp(pattern).hasMatch(lower);
+    bool has(String pattern) => RegExp(pattern).hasMatch(lower);
 
     if (has(r'http error 401|http error 403') ||
         has(r'sign in|login required|authentication|cookies')) {
