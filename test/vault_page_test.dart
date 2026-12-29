@@ -83,6 +83,10 @@ void main() {
     expect(vault.hasPin, isTrue);
     expect(find.text('Vault is locked'), findsOneWidget);
 
+    // Let the confirmation snackbar dismiss before tapping the unlock button.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
     await _enterPin(tester, '1234');
     expect(vault.unlocked, isTrue);
     expect(find.text('Private clip'), findsOneWidget);

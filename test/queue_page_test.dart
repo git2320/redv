@@ -95,7 +95,10 @@ void main() {
 
     await tester.pumpAndSettle();
     expect(find.text('Network timed out'), findsOneWidget);
-    expect(find.text('Unavailable'), findsOneWidget);
+    expect(
+      find.text('This video is gone from its source page'),
+      findsOneWidget,
+    );
     expect(find.text('Saved via Reddit preview'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Retry all failed'));
