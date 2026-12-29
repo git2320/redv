@@ -45,7 +45,6 @@ void main() {
 
     final settings = (await tester.runAsync(() => loadTestSettings(tempDir)))!;
     final semantics = tester.ensureSemantics();
-    addTearDown(semantics.dispose);
     final store = FakeMediaStore(const [
       MediaItem(
         id: 10,
@@ -101,5 +100,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(vault.unlocked, isFalse);
     expect(find.text('Vault is locked'), findsOneWidget);
+    semantics.dispose();
   });
 }

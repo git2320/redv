@@ -195,7 +195,7 @@ void main() {
 
     expect(find.bySemanticsLabel('Reddit clip, Video, 4.9 KB'), findsOneWidget);
     expect(find.bySemanticsLabel('X photo, Image, 2.9 KB'), findsOneWidget);
-    expect(find.bySemanticsLabel('Pin photo, Image, 1.0 KB'), findsOneWidget);
+    expect(find.bySemanticsLabel('Pin photo, Image, 1000 B'), findsOneWidget);
     expect(find.byTooltip('Filters'), findsOneWidget);
     expect(find.byTooltip('Search library'), findsOneWidget);
   });
