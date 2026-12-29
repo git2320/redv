@@ -23,10 +23,12 @@ than "add a retry button".
 
 - Keep each pull request to one topic.
 - Match the existing structure, naming and widget style.
-- Run `dart format` on the files you changed.
+- Run `dart format lib test` on the files you changed.
 - Add or update tests under `test/` when behaviour changes.
-- CI runs `flutter analyze` and `flutter test` on every pull request.
+- CI enforces formatting with `dart format --output=none --set-exit-if-changed lib test`, then runs `flutter analyze` and `flutter test` on every pull request.
 - Builds run on GitHub Actions; you do not need a local Android SDK.
+- Maintainers: see [MAINTAINING.md](MAINTAINING.md) and
+  [RELEASING.md](RELEASING.md).
 
 There is no CLA. By contributing you agree that your code is released under the
 repository licence (MIT for source code, with the FFmpeg/APK notes in
