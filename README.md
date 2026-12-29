@@ -9,7 +9,8 @@
 
 **[Download APK](https://github.com/git2320/redv/releases/latest)** ·
 [Website](https://git2320.github.io/redv/) · [Changelog](CHANGELOG.md) ·
-[Privacy](PRIVACY.md) · [Contributing](CONTRIBUTING.md) · [Distribution](DISTRIBUTION.md)
+[Privacy](PRIVACY.md) · [Contributing](CONTRIBUTING.md) · [Maintaining](MAINTAINING.md) ·
+[Releasing](RELEASING.md) · [Distribution](DISTRIBUTION.md)
 
 A free, open-source Reddit, X (Twitter) and Pinterest media library for Android. Save
 photos, GIFs and videos, keep them in a searchable offline library, lock private
