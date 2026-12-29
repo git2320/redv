@@ -23,6 +23,7 @@ class AppTheme {
       useMaterial3: true,
       colorScheme: scheme,
       fontFamily: 'Inter',
+      materialTapTargetSize: MaterialTapTargetSize.padded,
       scaffoldBackgroundColor: scheme.surface,
       appBarTheme: AppBarTheme(
         backgroundColor: scheme.surface,
@@ -57,11 +58,14 @@ class AppTheme {
         indicatorColor: scheme.primary.withValues(alpha: 0.16),
         labelTextStyle: WidgetStatePropertyAll(
           TextStyle(
-            fontSize: 11,
+            fontSize: 12,
             fontWeight: FontWeight.w600,
             color: scheme.onSurface,
           ),
         ),
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(

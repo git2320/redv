@@ -136,7 +136,7 @@ class _AddLinkFormState extends State<_AddLinkForm> {
         Text(
           l.t('sunset_body'),
           style: TextStyle(
-            fontSize: 11,
+            fontSize: 12,
             height: 1.4,
             color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
           ),

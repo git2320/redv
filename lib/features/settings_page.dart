@@ -292,7 +292,7 @@ class _SettingsPageState extends State<SettingsPage> {
             child: Text(
               AppConfig.tagline,
               style: TextStyle(
-                fontSize: 11,
+                fontSize: 12,
                 color: theme.colorScheme.onSurface.withValues(alpha: 0.35),
               ),
             ),
@@ -527,7 +527,7 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             const Text(
               'redv is an independent, from-scratch client. It is not affiliated with Reddit, X or Pinterest.',
-              style: TextStyle(fontSize: 11, height: 1.4),
+              style: TextStyle(fontSize: 12, height: 1.4),
             ),
           ],
         ),

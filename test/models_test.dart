@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:redv/data/download_history.dart';
 import 'package:redv/data/models.dart';
 
 void main() {
@@ -141,5 +142,29 @@ void main() {
     expect(restored.copyWith(attempts: 3, nextRetryAt: 9000).nextRetryAt, 9000);
     expect(restored.copyWith(clearNextRetryAt: true).nextRetryAt, isNull);
     expect(restored.copyWith(attempts: 0).attempts, 0);
+  });
+  test('DownloadHistoryItem survives a database round-trip', () {
+    const item = DownloadHistoryItem(
+      id: 4,
+      queueId: 9,
+      url: 'https://example.com/clip.mp4',
+      title: 'Clip',
+      status: QueueStatus.failed,
+      error: 'Timed out',
+      kind: 'video',
+      usedFallback: true,
+      createdAt: 100,
+      finishedAt: 200,
+    );
+    final restored = DownloadHistoryItem.fromMap(item.toMap());
+    expect(restored.id, 4);
+    expect(restored.queueId, 9);
+    expect(restored.url, item.url);
+    expect(restored.title, 'Clip');
+    expect(restored.status, QueueStatus.failed);
+    expect(restored.error, 'Timed out');
+    expect(restored.usedFallback, isTrue);
+    expect(restored.createdAt, 100);
+    expect(restored.finishedAt, 200);
   });
 }

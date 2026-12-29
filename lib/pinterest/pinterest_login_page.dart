@@ -136,7 +136,7 @@ class _PinterestLoginPageState extends State<PinterestLoginPage> {
                     'on this device and only reads the saved pins you choose to '
                     'import.',
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 12,
                       height: 1.4,
                       color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
                     ),

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'l10n_tables.dart';
+
 /// Lightweight localization. English is the source of truth; every other
 /// language falls back to it when a key is missing.
 class L10n {
@@ -11,6 +13,11 @@ class L10n {
       Localizations.of<L10n>(context, L10n) ?? const L10n('en');
 
   String t(String key) => _tables[languageCode]?[key] ?? _en[key] ?? key;
+
+  /// English source strings and the table for any supported language.
+  static const Map<String, String> english = _en;
+  static Map<String, String>? tableFor(String languageCode) =>
+      languageCode == 'en' ? _en : l10nLocaleTables[languageCode];
 
   static const supportedLocales = <Locale>[
     Locale('en'),
@@ -42,6 +49,16 @@ class L10n {
     'vault': 'Vault',
     'settings': 'Settings',
     'search': 'Search library',
+    'clear_search': 'Clear search',
+    'exit_selection': 'Exit selection',
+    'delete_collection': 'Delete collection',
+    'filters': 'Filters',
+    'more_options': 'More options',
+    'remove': 'Remove',
+    'resolving': 'Resolving link',
+    'retrying_automatically': 'Retrying automatically',
+    'vault_settings': 'Vault settings',
+    'lock': 'Lock',
     'add': 'Add link',
     'paste_link': 'Paste a Reddit, X or media link',
     'download': 'Download',
@@ -49,7 +66,9 @@ class L10n {
     'retry': 'Retry',
     'delete': 'Delete',
     'delete_forever': 'Delete forever',
+    'delete_forever_confirm': 'Delete forever?',
     'restore': 'Restore',
+    'empty_trash': 'Empty trash',
     'move': 'Move',
     'share': 'Share',
     'open': 'Open',
@@ -72,6 +91,7 @@ class L10n {
     'collection_name': 'Collection name',
     'no_collection': 'No collection',
     'all': 'All',
+    'active': 'Active',
     'videos': 'Videos',
     'images': 'Images',
     'gifs': 'GIFs',
@@ -88,6 +108,18 @@ class L10n {
     'unavailable': 'Unavailable',
     'retry_all_failed': 'Retry all failed',
     'clear_finished': 'Clear finished',
+    'download_history': 'Download history',
+    'clear_history': 'Clear history',
+    'empty_history': 'No download history yet',
+    'empty_history_hint':
+        'Finished, failed and canceled downloads will be listed here.',
+    'retry_download': 'Retry download',
+    'remove_from_history': 'Remove from history',
+    'clear_history_confirm': 'Clear download history?',
+    'clear_history_body':
+        'This removes the history list only. Your downloaded files stay in the library.',
+    'canceled': 'Canceled',
+    'saved_to_library': 'Saved to library',
     'saved_via_reddit_preview': 'Saved via Reddit preview',
     'completed': 'Completed',
     'download_failed': 'Download failed',
@@ -171,47 +203,10 @@ class L10n {
     'items': 'items',
   };
 
-  static const _hi = <String, String>{
-    'library': 'लाइब्रेरी',
-    'queue': 'कतार',
-    'tools': 'टूल्स',
-    'vault': 'वॉल्ट',
-    'settings': 'सेटिंग्स',
-    'search': 'लाइब्रेरी खोजें',
-    'add': 'लिंक जोड़ें',
-    'paste_link': 'Reddit, X, Pinterest या मीडिया लिंक चिपकाएँ',
-    'download': 'डाउनलोड',
-    'cancel': 'रद्द करें',
-    'retry': 'दोबारा कोशिश',
-    'delete': 'हटाएँ',
-    'share': 'साझा करें',
-    'open': 'खोलें',
-    'select': 'चुनें',
-    'done': 'हो गया',
-    'empty_library': 'आपकी लाइब्रेरी खाली है',
-    'empty_library_hint':
-        'Reddit, X या Pinterest पोस्ट, या सीधा मीडिया लिंक चिपकाएँ।',
-    'empty_queue': 'कतार खाली है',
-    'videos': 'वीडियो',
-    'images': 'तस्वीरें',
-    'gifs': 'जीआईएफ',
-    'audio': 'ऑडियो',
-    'settings_appearance': 'रूप',
-    'settings_downloads': 'डाउनलोड',
-    'settings_library': 'लाइब्रेरी',
-    'settings_privacy': 'गोपनीयता और वॉल्ट',
-    'settings_backup': 'बैकअप',
-    'settings_about': 'ऐप के बारे में',
-    'theme': 'थीम',
-    'language': 'ऐप भाषा',
-    'download_folder': 'डाउनलोड फ़ोल्डर',
-    'wifi_only': 'केवल Wi-Fi',
-    'vault_locked': 'वॉल्ट लॉक है',
-    'enter_pin': 'वॉल्ट PIN डालें',
-    'about': 'redv के बारे में',
+  static const _tables = <String, Map<String, String>>{
+    'en': _en,
+    ...l10nLocaleTables,
   };
-
-  static const _tables = <String, Map<String, String>>{'en': _en, 'hi': _hi};
 }
 
 class L10nDelegate extends LocalizationsDelegate<L10n> {

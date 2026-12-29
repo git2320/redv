@@ -169,7 +169,7 @@ class _RedditAccountPageState extends State<RedditAccountPage> {
                             ? 'Session stored on this device'
                             : 'Connect to fetch your saved posts',
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: 13,
                           color: theme.colorScheme.onSurface.withValues(
                             alpha: 0.6,
                           ),
@@ -203,7 +203,7 @@ class _RedditAccountPageState extends State<RedditAccountPage> {
                     'uses it to read your saved posts. It never posts, votes or changes '
                     'anything on your account.',
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: 13,
                       height: 1.5,
                       color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
                     ),
@@ -236,7 +236,7 @@ class _RedditAccountPageState extends State<RedditAccountPage> {
                     'queue and then to your library. Media you already have is skipped, '
                     'so you can run this again whenever you save something new.',
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: 13,
                       height: 1.5,
                       color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
                     ),
@@ -254,7 +254,7 @@ class _RedditAccountPageState extends State<RedditAccountPage> {
                 'minutes while it is open, then catches up older saved pages '
                 'until your whole history is covered. Media already downloaded '
                 'or queued is skipped, so files are never overwritten.',
-                style: TextStyle(fontSize: 12),
+                style: TextStyle(fontSize: 13),
               ),
               value: settings.autoDownloadSaved,
               onChanged: settings.setAutoDownloadSaved,
@@ -267,7 +267,7 @@ class _RedditAccountPageState extends State<RedditAccountPage> {
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 13,
                     color: auto.lastError == null
                         ? theme.colorScheme.onSurface.withValues(alpha: 0.6)
                         : theme.colorScheme.error,

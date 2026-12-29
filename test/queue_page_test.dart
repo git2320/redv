@@ -107,6 +107,24 @@ void main() {
       find.text('Retrying automatically (1/4) — Connection reset by peer'),
       findsOneWidget,
     );
+    expect(find.byTooltip('Download history'), findsOneWidget);
+
+    await tester.tap(find.text('Active'));
+    await tester.pumpAndSettle();
+    expect(find.text('Active clip'), findsOneWidget);
+    expect(find.text('Broken clip'), findsNothing);
+    expect(find.text('Rescued clip'), findsNothing);
+
+    await tester.tap(find.text('Finished'));
+    await tester.pumpAndSettle();
+    expect(find.text('Active clip'), findsNothing);
+    expect(find.text('Broken clip'), findsOneWidget);
+    expect(find.text('Gone clip'), findsOneWidget);
+    expect(find.text('Rescued clip'), findsOneWidget);
+
+    await tester.tap(find.text('All'));
+    await tester.pumpAndSettle();
+    expect(find.text('Active clip'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Retry all failed'));
     await tester.pump();
