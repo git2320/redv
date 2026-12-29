@@ -75,4 +75,59 @@ void main() {
     expect(reloaded.wifiOnly, isTrue);
     expect(reloaded.themeMode, ThemeMode.dark);
   });
+
+  testWidgets('settings shows background sync status and battery help', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 6000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final settings = (await tester.runAsync(
+      () => loadTestSettings(tempDir, extra: {'backgroundSavedSync': true}),
+    ))!;
+    await settings.recordBackgroundSync(
+      result: BackgroundSyncResult.success,
+      at: DateTime(2026, 12, 29, 10, 30),
+      scanned: 3,
+      queued: 1,
+      skipped: 2,
+    );
+    final store = FakeMediaStore(const []);
+    final reddit = RedditAccount();
+    final x = XAccount();
+    final pinterest = PinterestAccount();
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<Settings>.value(value: settings),
+          ChangeNotifierProvider<MediaStore>.value(value: store),
+          ChangeNotifierProvider<RedditAccount>.value(value: reddit),
+          ChangeNotifierProvider<XAccount>.value(value: x),
+          ChangeNotifierProvider<PinterestAccount>.value(value: pinterest),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          locale: const Locale('en'),
+          supportedLocales: L10n.supportedLocales,
+          localizationsDelegates: appLocalizationsDelegates,
+          home: const SettingsPage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Last background check'), findsOneWidget);
+    expect(
+      find.textContaining('3 scanned, 1 queued, 2 skipped'),
+      findsOneWidget,
+    );
+    expect(find.text('Keep background sync reliable'), findsOneWidget);
+
+    await tester.tap(find.text('Keep background sync reliable'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Apps → redv → Battery'), findsOneWidget);
+  });
 }

@@ -27,8 +27,22 @@ import 'library_page.dart';
 import 'memory_page.dart';
 import 'reddit_account_page.dart';
 
-class SettingsPage extends StatelessWidget {
+class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
+
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context.read<Settings>().reloadBackgroundSyncStatus();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -169,6 +183,21 @@ class SettingsPage extends StatelessWidget {
               await configureBackgroundSavedSync(value);
             },
           ),
+          if (settings.backgroundSavedSync ||
+              settings.backgroundSyncLastRunAt != null)
+            SectionTile(
+              icon: Icons.history_rounded,
+              title: 'Last background check',
+              subtitle: _backgroundSyncSummary(settings),
+            ),
+          if (settings.backgroundSavedSync)
+            SectionTile(
+              icon: Icons.battery_alert_rounded,
+              title: 'Keep background sync reliable',
+              subtitle:
+                  'Allow unrestricted battery use so Android does not stop it',
+              onTap: () => _showBatteryHelp(context),
+            ),
           SectionHeader('X (Twitter) account'),
           SectionTile(
             icon: Icons.alternate_email_rounded,
@@ -265,6 +294,51 @@ class SettingsPage extends StatelessWidget {
                 color: theme.colorScheme.onSurface.withValues(alpha: 0.35),
               ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _backgroundSyncSummary(Settings settings) {
+    final last = settings.backgroundSyncLastRunAt;
+    if (last == null) return 'Not run yet. It runs about every 6 hours.';
+    final time = formatDate(last);
+    return switch (settings.backgroundSyncLastResult) {
+      BackgroundSyncResult.success =>
+        '$time · ${settings.backgroundSyncLastScanned} scanned, '
+            '${settings.backgroundSyncLastQueued} queued, '
+            '${settings.backgroundSyncLastSkipped} skipped',
+      BackgroundSyncResult.skipped =>
+        '$time · Skipped: ${settings.backgroundSyncLastMessage ?? 'not needed'}',
+      BackgroundSyncResult.failed =>
+        '$time · Failed: ${settings.backgroundSyncLastMessage ?? 'unknown error'}',
+      null => 'Last checked $time',
+    };
+  }
+
+  Future<void> _showBatteryHelp(BuildContext context) async {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Keep background sync reliable'),
+        content: const SingleChildScrollView(
+          child: Text(
+            'Android can pause apps to save battery. If saved posts are not '
+            'checked every 6 hours:\n\n'
+            '1. Open Android Settings → Apps → redv → Battery.\n'
+            '2. Choose Unrestricted (or turn off battery optimization).\n'
+            '3. On Samsung, Xiaomi, OnePlus, Oppo or vivo, also allow redv to '
+            'run in the background / auto-start.\n\n'
+            'Background checks also need a network connection and Reddit to '
+            'be connected.',
+            style: TextStyle(fontSize: 13, height: 1.45),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
           ),
         ],
       ),
