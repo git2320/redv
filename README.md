@@ -20,7 +20,8 @@ subscriptions or locked features.
 ## Features
 
 - **Download** — paste links, share from any app, or import from Reddit, X and Pinterest.
-  Galleries, DASH video+audio muxing, per-ABI builds, three parallel downloads.
+  Galleries, DASH video+audio muxing, per-ABI builds, three parallel downloads,
+  automatic retry with backoff, persistent download history and queue filters.
 - **Browser** — a built-in browser that keeps your Reddit, X and Pinterest
   logins and opens any website, with up to 8 tabs, bookmarks, searchable
   history and an ad and pop-up blocker. Bundled yt-dlp finds the videos on the
@@ -74,9 +75,10 @@ flutter pub get
 flutter build apk --release --split-per-abi
 ```
 
-- Flutter 3.50.1, AGP 9.3.1, Gradle 9.5.0, Kotlin 2.4.20, `minSdk` 24
+- Flutter 3.50.1, AGP 9.5.3, Gradle 9.9.4, Kotlin 2.5.0, `minSdk` 24
 - `.github/workflows/build.yml` runs analyze, tests and the builds
-- Pushing a `v*` tag publishes a release with the three APKs and checksums
+- Every build uploads signed per-ABI APK artifacts; pushing a `v*` tag
+  publishes a release with the three APKs and checksums
 - Release signing uses the `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`
   and `KEY_PASSWORD` repository secrets, so no key lives in the repository.
   Local builds may instead use an untracked `android/key.properties`.
