@@ -467,7 +467,7 @@ class _PinScreenState extends State<_PinScreen> {
               children: [
                 if (widget.biometric)
                   IconButton(
-                    tooltip: l.t('biometric'),
+                    tooltip: L10n.of(context).t('biometric'),
                     onPressed: widget.onBiometric,
                     iconSize: 30,
                     icon: const Icon(Icons.fingerprint_rounded),
