@@ -185,7 +185,6 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final semantics = tester.ensureSemantics();
-    addTearDown(semantics.dispose);
 
     final settings = (await tester.runAsync(() => loadTestSettings(tempDir)))!;
     final store = FakeMediaStore(_items);
@@ -198,5 +197,6 @@ void main() {
     expect(find.bySemanticsLabel('Pin photo, Image, 1000 B'), findsOneWidget);
     expect(find.byTooltip('Filters'), findsOneWidget);
     expect(find.byTooltip('Search library'), findsOneWidget);
+    semantics.dispose();
   });
 }
